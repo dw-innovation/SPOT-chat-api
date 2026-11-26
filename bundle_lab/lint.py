@@ -595,8 +595,8 @@ def check_rows(df: pd.DataFrame, rows: list[dict]) -> None:
 DEV_KEYS = ("gold/dev", "gold_hand/dev", "user/dev", "wiki/dev", "descriptors/all")
 
 
-def dev_scores(summary: dict) -> dict:
-    return {k: v for k, v in summary["scores"].items() if k in DEV_KEYS}
+def dev_scores(summary: dict, keys=DEV_KEYS, field: str = "scores") -> dict:
+    return {k: v for k, v in summary.get(field, summary["scores"]).items() if k in keys}
 
 
 def dev_ranks(name: str) -> dict[tuple[str, str], tuple[int, str]]:
@@ -609,9 +609,9 @@ def dev_ranks(name: str) -> dict[tuple[str, str], tuple[int, str]]:
     return out
 
 
-def describe_delta(base: dict, cand: dict, moved: tuple[int, ...]) -> str:
+def describe_delta(base: dict, cand: dict, moved: tuple[int, ...], keys=DEV_KEYS) -> str:
     parts = []
-    for key in DEV_KEYS:
+    for key in keys:
         if key in base and key in cand:
             b, c = base[key], cand[key]
             parts.append(f"{key.split('/')[0]} hit@1 {b['hit@1']:.3f}->{c['hit@1']:.3f}, "

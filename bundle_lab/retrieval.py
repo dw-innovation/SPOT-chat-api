@@ -22,6 +22,10 @@ Sources:
   (`bundle_lab.demand write`; classes hit, wrong and attribute), split 70/30 by `split_70_30`.
 - `wiki`: English iD preset names and search terms whose preset tags equal an alternative of a
   bundle, minus phrases that are already descriptors (`bundle_lab.world wiki-phrases`), split 70/30.
+- `gap`: iD search terms of the tags that the change list's gap rows bring in (new bundles, tags
+  added to a bundle) and missing user phrases those rows answer, expecting the receiving bundle
+  (`bundle_lab.gaps report`); split 70/30 by a hash of the phrase. On the base sheet the new
+  bundles do not exist, so these phrases measure what the gap rows add.
 
 Scoring: hits are reduced to bundles in rank order (first hit per bundle). A hit counts when the
 bundle id is expected, or when its tags (IMR) equal an expected bundle's tags, so a test set
@@ -217,7 +221,10 @@ def es_search(index: str, phrase: str, vector, es_url: str) -> list[dict]:
         return json.load(response)["hits"]["hits"]
 
 
-def run(sheet: str, name: str, sources: set[str] | None = None, rebuild: bool = True) -> dict:
+def run(sheet: str, name: str, sources: set[str] | None = None, rebuild: bool = True,
+        also_expected: dict | None = None) -> dict:
+    """also_expected: (source, phrase) -> more bundle ids that count as right (a relabel, e.g. for a
+    bundle a change list splits off or adds); scored apart as `scores_relabelled`."""
     from . import index as lab_index
     import numpy as np
 
@@ -239,15 +246,20 @@ def run(sheet: str, name: str, sources: set[str] | None = None, rebuild: bool = 
         results = dict(pool.map(search, phrases))
     ranks = [rank_of(r, results[norm(r["phrase"])]) for r in rows]
     summary = {"sheet": str(sheet), "index": name, "build": report, "scores": summarise(rows, ranks)}
+    relabelled = ranks
+    if also_expected:
+        relabelled = [rank_of({**r, "expected_ids": r["expected_ids"] + also_expected.get((r["source"], r["phrase"]), [])},
+                              results[norm(r["phrase"])]) for r in rows]
+        summary["scores_relabelled"] = summarise(rows, relabelled)
     out_dir = WORK / "retrieval"
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{name}.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), "utf-8")
     with open(out_dir / f"{name}_ranks.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["source", "split", "kind", "phrase", "rank", "top_bundle"])
-        for r, rank in zip(rows, ranks):
+        w.writerow(["source", "split", "kind", "phrase", "rank", "top_bundle", "rank_relabelled"])
+        for r, rank, rel in zip(rows, ranks, relabelled):
             top = results[norm(r["phrase"])]
-            w.writerow([r["source"], r["split"], r.get("kind", ""), r["phrase"], rank, top[0][0] if top else ""])
+            w.writerow([r["source"], r["split"], r.get("kind", ""), r["phrase"], rank, top[0][0] if top else "", rel])
     return summary
 
 

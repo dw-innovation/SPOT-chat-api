@@ -306,7 +306,7 @@ python -m bundle_lab.index down                   # stop the lab's containers
   (`spot-bundles-tagsearch`, port 5081) in containers built from the tag search's main branch,
   and fills an index from a sheet; embeddings are cached, a rebuild takes about a minute.
 - `retrieval` scores phrases against the local index with the tag search's own hybrid query, per
-  source (gold-set names, every descriptor; user and wiki phrases later) and per part (dev /
+  source (gold-set names, every descriptor; user, wiki and gap phrases later) and per part (dev /
   held-out). The same sheet gives the same figures every time.
 - `hub_usage` runs a script (e.g. `evaluate.py`) and counts the LLM hub's tokens and their cost
   at list prices.
@@ -351,6 +351,19 @@ python -m bundle_lab.index down                   # stop the lab's containers
   ```bash
   python -m bundle_lab.lint report          # findings + the lint rows of changes.xlsx
   python -m bundle_lab.lint measure         # each group of rows on the retrieval test (dev only)
+  ```
+- `gaps` fills the gaps on top of the lint's fixes: new bundles for tags the world uses and users
+  ask for, tags added to bundles that already name the object, descriptors for wrong and missing
+  user phrases, and splits of bundles that mixed objects. The hand-checked entries live in
+  `bundle_lab/gap_rows.json`; each becomes a change row (G...) with taginfo counts, iD presets,
+  user prompt counts and an expected gain (prompt share x world count), ranked by that gain. No
+  descriptor may be a held-out test phrase (the tool refuses). The iD search terms of the new tags
+  and the missing user phrases join the retrieval test as source `gap`; the user phrases a row
+  answers count its bundle as right too ("relabelled" figures):
+
+  ```bash
+  python -m bundle_lab.gaps report          # gap rows in changes.xlsx, data/work/bundles/gaps.xlsx, source `gap`
+  python -m bundle_lab.gaps measure         # each kind of gap row on the lint candidate (dev only)
   ```
 
 To run the chat or the benchmark against a local index, set
