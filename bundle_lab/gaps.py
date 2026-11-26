@@ -55,8 +55,8 @@ WORLD_XLSX = BUNDLES / "world.xlsx"
 GAPS_XLSX = BUNDLES / "gaps.xlsx"
 SOURCE = "gaps"
 GROUPS = ["split", "new_core", "tags", "descriptor_add", "descriptor_move"]
-GROUP_OF = {"split": "split", "new_core": "new_core", "fix": "tags", "descriptor_add": "descriptor_add",
-            "descriptor_move": "descriptor_move"}
+GROUP_OF = {"split": "split", "new_core": "new_core", "new_property": "new_property", "fix": "tags",
+            "descriptor_add": "descriptor_add", "descriptor_move": "descriptor_move"}
 DISTINCT_PROMPTS = 14_239           # distinct prompts read in session 2 (plan, "Facts")
 SEED = 20261126
 DEV_KEYS = ("gold/dev", "gold_hand/dev", "user/dev", "wiki/dev", "gap/dev", "descriptors/all")
@@ -94,7 +94,7 @@ def entry_parts(e: dict) -> dict:
     """What an entry writes: new descriptors, descriptors that leave a bundle, tags it brings in."""
     kind = e["kind"]
     moved = split_items(e.get("move", ""), "descriptors")
-    if kind in ("split", "new_core"):
+    if kind in ("split", "new_core", "new_property"):
         listed = split_items(e["descriptors"], "descriptors")
         new = [d for d in listed if compare_key(d) not in {compare_key(m) for m in moved}]
         tags = split_items(e["tags"], "tags")
@@ -120,7 +120,7 @@ def resolve(df: pd.DataFrame, ref: str) -> str:
 
 def receiver(e: dict, df: pd.DataFrame) -> str:
     """The bundle that answers the entry's phrases after it applies."""
-    if e["kind"] in ("split", "new_core"):
+    if e["kind"] in ("split", "new_core", "new_property"):
         return new_id(e["id"])
     if e["kind"] == "descriptor_move":
         return resolve(df, e["target"])
@@ -134,8 +134,9 @@ def to_row(e: dict, df: pd.DataFrame) -> dict:
            "field": "descriptors", "before": "", "after": "", "target_index": "", "evidence": "",
            "needs_import": "", "needs_query": e.get("needs_query", ""), "risk": e.get("risk", "medium"),
            "source": f"{SOURCE}:{e.get('check', kind)}", "trial_result": "", "team_decision": ""}
-    if kind == "new_core":
-        row.update(field="bundle", after=block(e["descriptors"], e["tags"], e.get("area/point", "point")),
+    if kind in ("new_core", "new_property"):
+        row.update(field="bundle", after=block(e["descriptors"], e["tags"], e.get("area/point", "point"),
+                                               "prop" if kind == "new_property" else ""),
                    bundle_name=e.get("name") or split_items(e["descriptors"], "descriptors")[0])
     elif kind == "split":
         i = resolve(df, e["bundle"])

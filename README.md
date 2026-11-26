@@ -306,7 +306,7 @@ python -m bundle_lab.index down                   # stop the lab's containers
   (`spot-bundles-tagsearch`, port 5081) in containers built from the tag search's main branch,
   and fills an index from a sheet; embeddings are cached, a rebuild takes about a minute.
 - `retrieval` scores phrases against the local index with the tag search's own hybrid query, per
-  source (gold-set names, every descriptor; user, wiki and gap phrases later) and per part (dev /
+  source (gold-set names, every descriptor; user, wiki, gap and prop phrases later) and per part (dev /
   held-out). The same sheet gives the same figures every time.
 - `hub_usage` runs a script (e.g. `evaluate.py`) and counts the LLM hub's tokens and their cost
   at list prices.
@@ -364,6 +364,20 @@ python -m bundle_lab.index down                   # stop the lab's containers
   ```bash
   python -m bundle_lab.gaps report          # gap rows in changes.xlsx, data/work/bundles/gaps.xlsx, source `gap`
   python -m bundle_lab.gaps measure         # each kind of gap row on the lint candidate (dev only)
+  ```
+- `properties` proposes property bundles (phone, website, opening hours, wheelchair, fee, access,
+  roof shape, surface, operator, speed limit, one-way, elevation, ...) and words for existing
+  ones, on top of the lint and gap rows. The hand-checked entries live in
+  `bundle_lab/property_rows.json`; each row (P...) gives the value type as the chat reads it, how
+  the chat writes it in a query, what the query API cannot do yet (`needs_query`) and the keys
+  the import drops (`needs_import`). iD field labels and terms join the retrieval test as source
+  `prop`. `import-proposal` ranks the keys the documented import drops by the bundles they
+  unblock and their taginfo uses, with the expected growth of the database:
+
+  ```bash
+  python -m bundle_lab.properties report            # property rows, data/work/bundles/properties.xlsx, source `prop`
+  python -m bundle_lab.properties measure           # each group of property rows on the gap candidate (dev only)
+  python -m bundle_lab.properties import-proposal   # data/work/bundles/import_proposal.md
   ```
 
 To run the chat or the benchmark against a local index, set

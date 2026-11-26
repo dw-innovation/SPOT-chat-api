@@ -26,6 +26,9 @@ Sources:
   added to a bundle) and missing user phrases those rows answer, expecting the receiving bundle
   (`bundle_lab.gaps report`); split 70/30 by a hash of the phrase. On the base sheet the new
   bundles do not exist, so these phrases measure what the gap rows add.
+- `prop`: iD field labels and terms of the keys the change list's property rows bring in, and
+  user phrases those rows answer that no other source holds (`bundle_lab.properties report`);
+  split 70/30 by the same hash as `gap`.
 
 Scoring: hits are reduced to bundles in rank order (first hit per bundle). A hit counts when the
 bundle id is expected, or when its tags (IMR) equal an expected bundle's tags, so a test set
