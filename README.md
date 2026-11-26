@@ -454,6 +454,12 @@ does (the chat path runs the frontend's own conversion code with Node), with rec
 and writes one JSONL row per case with every hop under `data/work/e2e/runs/`; `python -m e2e
 diff <run A> <run B>` shows which hops differ between two runs.
 
+The end-to-end gold set (158 invented single sentences and 20 dialogues in the two extracts, with
+a gold IMR and gold OSM ids per case) is written by hand in the worktree's `e2e/gold/cases.jsonl`;
+`python -m e2e gold build` makes the gold IMRs, the reference SQL (independent of the query API),
+the gold ids on `osm_prod` and `osm_full`, and the sets `dev`, `heldout`, `quick` and `dialogues`;
+`python -m e2e gold check` validates and re-checks them (see `e2e/README.md` there).
+
 ---
 
 ## 🛡️ Behaviour test sets
