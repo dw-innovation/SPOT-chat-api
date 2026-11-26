@@ -400,6 +400,27 @@ python -m bundle_lab.index down                   # stop the lab's containers
   python -m bundle_lab.trial splits cand_*_eval.xlsx --vs base_*_eval.xlsx
   ```
 
+- `search_exp` tries the search side on the same test, with the kept candidate sheet: the score
+  fusion (the live query adds a raw BM25 score to a cosine score; here BM25 and the embedding
+  ranks are fetched apart and fused on the client: normalised, RRF, kNN only, BM25 only, ...),
+  two multilingual embedding models with the same 768 dimensions
+  (`paraphrase-multilingual-mpnet-base-v2`, `multilingual-e5-base`, downloaded to the Hugging
+  Face cache) on non-English sources (`user_ml`: original words of the prompts, `wiki_ml`: iD
+  names in 7 languages; in `retrieval/testset_ml.jsonl`), and one vector per bundle instead of
+  per descriptor. `tagsearch_fusion.py` is a drop-in `search_ops.py` for the tag search API with
+  the proposed fusion (`index serve --search-ops ... --env FUSION=norm`):
+
+  ```bash
+  python -m bundle_lab.search_exp ml-phrases     # the non-English sources, once
+  python -m bundle_lab.search_exp run            # every model x unit x fusion (data/work/session8/)
+  python -m bundle_lab.search_exp report         # search_exp.xlsx + the team's search_proposals.md
+  python -m bundle_lab.search_exp check-api --fusion norm --weight 0.2 --unit bundle   # patched API = emulation?
+  ```
+- `team` writes the package for the team to `data/work/bundles/team/`: the change list with an
+  empty `team_decision` and the sheets "How to decide", "summary", "drops" and "depends_on", the
+  candidate sheet, the import and search proposals, the trial's figures and a one-page README on
+  applying accepted rows and rebuilding the index: `python -m bundle_lab.team`.
+
 To run the chat or the benchmark against a local index, set
 `SPOT_TAG_SEARCH_URL=http://127.0.0.1:5081/search_osm_tag_v2` and `SPOT_BUNDLES_PATH` to the same
 sheet. The plan and the figures are in `docs/tag-bundles-and-images-plan.md`.

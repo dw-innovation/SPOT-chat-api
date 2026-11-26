@@ -2,6 +2,7 @@
 
     python -m bundle_lab.index build data/work/bundles/base.xlsx --name base   # sheet -> local index "base"
     python -m bundle_lab.index serve --name base     # tag search API on http://127.0.0.1:5081/search_osm_tag_v2
+    python -m bundle_lab.index serve --name base --search-ops bundle_lab/tagsearch_fusion.py --env FUSION=rrf
     python -m bundle_lab.index status
     python -m bundle_lab.index down                  # stop and remove this lab's containers
 
@@ -54,13 +55,13 @@ def running(name: str) -> bool:
     return sh("docker", "ps", "-q", "--filter", f"name=^{name}$", capture=True) != ""
 
 
-def model_mount() -> tuple[str, str]:
+def model_mount(model_repo: str = MODEL_REPO) -> tuple[str, str]:
     """(docker -v argument, model path inside the container). The whole cache folder of the model
     is mounted, because a snapshot's files are symlinks into its blobs folder."""
-    repo = Path.home() / ".cache" / "huggingface" / "hub" / MODEL_REPO
+    repo = Path.home() / ".cache" / "huggingface" / "hub" / model_repo
     found = sorted((repo / "snapshots").glob("*/modules.json"))
     if not found:
-        sys.exit(f"Embedding model not found under {repo}; download sentence-transformers/all-mpnet-base-v2 first.")
+        sys.exit(f"Embedding model not found under {repo}; download it to the Hugging Face cache first.")
     return f"{repo}:/hfmodel:ro", f"/hfmodel/snapshots/{found[-1].parent.name}"
 
 
@@ -101,12 +102,12 @@ def es_up() -> None:
     wait_for(ES_URL)
 
 
-def _worker(*args: str, mounts: list[tuple[Path, str]] = ()) -> str:
+def _worker(*args: str, mounts: list[tuple[Path, str]] = (), model_repo: str = MODEL_REPO) -> str:
     volumes = [("-v", f"{ROOT / 'bundle_lab'}:/lab:ro"), ("-v", f"{WORK}:/work"),
-               ("-v", model_mount()[0]), ("-v", f"{SRC / 'es_configs' / 'manual_mapping'}:/configs:ro")]
+               ("-v", model_mount(model_repo)[0]), ("-v", f"{SRC / 'es_configs' / 'manual_mapping'}:/configs:ro")]
     volumes += [("-v", f"{host}:{inside}:ro") for host, inside in mounts]
     command = ["docker", "run", "--rm", "--network", "host", "--user", "1000:1000",
-               "-e", f"SEARCH_ENGINE_HOST=http://127.0.0.1:{ES_PORT}", "-e", f"SENT_TRANSFORMER={model_mount()[1]}",
+               "-e", f"SEARCH_ENGINE_HOST=http://127.0.0.1:{ES_PORT}", "-e", f"SENT_TRANSFORMER={model_mount(model_repo)[1]}",
                "-e", "HF_HUB_OFFLINE=1", "-e", "TRANSFORMERS_OFFLINE=1", "-e", "HOME=/tmp"]
     for pair in volumes:
         command += list(pair)
@@ -138,22 +139,28 @@ def settle(name: str, seconds: int = 120) -> None:
         time.sleep(1)
 
 
-def embed(texts: list[str]) -> None:
-    """Put the vectors of these texts into the cache (for query phrases)."""
+def embed(texts: list[str], model_repo: str = MODEL_REPO, cache: str = "emb") -> None:
+    """Put the vectors of these texts into the cache `data/work/bundles/<cache>/` (for query phrases;
+    another model needs its own cache folder)."""
     es_up()
     (WORK / "tmp").mkdir(parents=True, exist_ok=True)
     path = WORK / "tmp" / "embed.txt"
     path.write_text("\n".join(t.replace("\n", " ") for t in texts) + "\n", encoding="utf-8")
-    _worker("embed", "--file", "/work/tmp/embed.txt", "--cache", "/work/emb")
+    _worker("embed", "--file", "/work/tmp/embed.txt", "--cache", f"/work/{cache}", model_repo=model_repo)
 
 
-def serve(name: str) -> None:
+def serve(name: str, search_ops: Path | None = None, env: dict | None = None, model_repo: str = MODEL_REPO) -> None:
+    """search_ops: a replacement for the API's `search_engine/search_ops.py` (a local experiment,
+    e.g. `bundle_lab/tagsearch_fusion.py`), mounted over the image's file; env: more settings for it."""
     es_up()
     sh("docker", "rm", "-f", API_NAME, check=False, capture=True)
+    extra = ["-v", f"{Path(search_ops).resolve()}:/app/search_engine/search_ops.py:ro"] if search_ops else []
+    for key, value in (env or {}).items():
+        extra += ["-e", f"{key}={value}"]
     sh("docker", "run", "-d", "--name", API_NAME, "--network", "host",
-       "-v", model_mount()[0], "-e", f"SEARCH_ENGINE_HOST=http://127.0.0.1:{ES_PORT}",
-       "-e", f"SENT_TRANSFORMER={model_mount()[1]}", "-e", f"SEARCH_CONFIDENCE={CONFIDENCE}", "-e", f"MANUAL_MAPPING={name}",
-       "-e", "COLOR_MAPPING=color_mappings", "-e", "HF_HUB_OFFLINE=1", "-e", "TRANSFORMERS_OFFLINE=1",
+       "-v", model_mount(model_repo)[0], "-e", f"SEARCH_ENGINE_HOST=http://127.0.0.1:{ES_PORT}",
+       "-e", f"SENT_TRANSFORMER={model_mount(model_repo)[1]}", "-e", f"SEARCH_CONFIDENCE={CONFIDENCE}", "-e", f"MANUAL_MAPPING={name}",
+       "-e", "COLOR_MAPPING=color_mappings", "-e", "HF_HUB_OFFLINE=1", "-e", "TRANSFORMERS_OFFLINE=1", *extra,
        image(), "sh", "-c", f"exec uvicorn main:app --port {API_PORT} --host 127.0.0.1", capture=True)
     wait_for(f"{API_URL}?word=pub&limit=1", seconds=300)
     print(f"Tag search on {API_URL} (index {name})")
@@ -177,13 +184,15 @@ def main() -> None:
     b.add_argument("--name", default="base")
     s = sub.add_parser("serve")
     s.add_argument("--name", default="base")
+    s.add_argument("--search-ops", help="replacement search_ops.py, e.g. bundle_lab/tagsearch_fusion.py")
+    s.add_argument("--env", action="append", default=[], help="KEY=VALUE for the API container (repeatable)")
     sub.add_parser("down")
     sub.add_parser("status")
     args = parser.parse_args()
     if args.action == "build":
         print(json.dumps(build(args.sheet, args.name)))
     elif args.action == "serve":
-        serve(args.name)
+        serve(args.name, args.search_ops, dict(e.split("=", 1) for e in args.env))
     elif args.action == "down":
         down()
     else:
