@@ -337,6 +337,21 @@ python -m bundle_lab.index down                   # stop the lab's containers
   `python -m bundle_lab.imports table` writes `data/work/bundles/import_keys.xlsx`;
   `python -m bundle_lab.imports probe --url <query API>` checks each key with one read query (at
   most 1 per second, 300 in total).
+- `changes` holds the change list `data/work/bundles/changes.xlsx`: one proposed edit of the
+  sheet per row (fix, remove, split, merge, new bundle, descriptor added / removed / moved),
+  with its evidence, import and query needs, risk, trial result and an empty `team_decision`
+  column; `python -m bundle_lab.changes apply --out <sheet> [--group ...]` applies rows to a
+  copy of the base sheet (a row whose `before` is no longer in the sheet stops the run).
+- `lint` checks the sheet (format, one descriptor in several bundles, deprecated and unused
+  tags, wildcards the query API reads literally, tags the import drops, long lists,
+  `area/point` against taginfo, the old enhancer's merge and split ideas) and writes the
+  findings to `data/work/bundles/lint.xlsx` and the fixes as change rows; hand-checked fixes
+  live in `bundle_lab/lint_fixes.json`:
+
+  ```bash
+  python -m bundle_lab.lint report          # findings + the lint rows of changes.xlsx
+  python -m bundle_lab.lint measure         # each group of rows on the retrieval test (dev only)
+  ```
 
 To run the chat or the benchmark against a local index, set
 `SPOT_TAG_SEARCH_URL=http://127.0.0.1:5081/search_osm_tag_v2` and `SPOT_BUNDLES_PATH` to the same
