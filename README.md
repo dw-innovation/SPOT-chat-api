@@ -460,6 +460,13 @@ a gold IMR and gold OSM ids per case) is written by hand in the worktree's `e2e/
 the gold ids on `osm_prod` and `osm_full`, and the sets `dev`, `heldout`, `quick` and `dialogues`;
 `python -m e2e gold check` validates and re-checks them (see `e2e/README.md` there).
 
+`python -m e2e report <run> [--vs <run>]` scores a run against that gold: pipeline success, IMR
+match per field, tag match, result precision/recall/F1 on the OSM ids, empty results, timeouts,
+latency (median, p95, share over 60 s) and the first failing hop per failure, per path and for
+dev and held-out apart, with the min-max of `--runs N` as the noise band. `python -m e2e real
+--sample 300` sends a seeded sample of distinct logged prompts through both paths privately (rows
+only under `data/work/e2e/real/`) and prints failure rates and latency only.
+
 ---
 
 ## 🛡️ Behaviour test sets
