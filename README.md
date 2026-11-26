@@ -427,6 +427,19 @@ sheet. The plan and the figures are in `docs/tag-bundles-and-images-plan.md`.
 
 ---
 
+## 🧭 Lodestar branches
+
+The Lodestar work (`docs/lodestar-plan.md`) lives on a branch `lodestar` in every SPOT repository:
+this checkout, and one worktree per other repository under `../lodestar/<repo>` (override the
+folder with `LODESTAR_ROOT`). One line per repository with its branch, last commit, modified
+tracked files and commits ahead of / behind `origin/main` (as of the last `git fetch`):
+
+```bash
+bash scripts/lodestar_status.sh     # exit 1 when a repository is missing, off `lodestar` or modified
+```
+
+---
+
 ## 🛡️ Behaviour test sets
 
 The gold standard only has one-shot sentences. What the bot declines, how it handles prompt
