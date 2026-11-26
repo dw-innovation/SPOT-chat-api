@@ -286,6 +286,37 @@ run returns the stored answers of the first one unless it is started with `--no-
 
 ---
 
+## 🏷️ Bundle lab
+
+`bundle_lab/` measures changes to SPOT's tag bundle sheet on a local copy of the tag search,
+before anything changes in the canonical sheet or the live service. It needs Docker and the
+embedding model `sentence-transformers/all-mpnet-base-v2` in the local Hugging Face cache; all
+data goes to `data/work/` (git-ignored).
+
+```bash
+python -m bundle_lab.lineage                      # which sheet feeds the live tag search (data/work/bundles/lineage.md)
+python -m bundle_lab.retrieval make-gold          # the retrieval test's gold phrases, once
+python -m bundle_lab.retrieval run data/work/bundles/base.xlsx --name base   # rebuild + hit@1 / hit@5 / MRR
+python -m bundle_lab.index serve --name base      # local tag search on http://127.0.0.1:5081/search_osm_tag_v2
+python -m bundle_lab.index down                   # stop the lab's containers
+```
+
+- `sheet` turns a sheet into the tag search's index rows (the logic of `tags_to_imr.py`).
+- `index` runs Elasticsearch (`spot-bundles-es`, port 9201) and the tag search API
+  (`spot-bundles-tagsearch`, port 5081) in containers built from the tag search's main branch,
+  and fills an index from a sheet; embeddings are cached, a rebuild takes about a minute.
+- `retrieval` scores phrases against the local index with the tag search's own hybrid query, per
+  source (gold-set names, every descriptor; user and wiki phrases later) and per part (dev /
+  held-out). The same sheet gives the same figures every time.
+- `hub_usage` runs a script (e.g. `evaluate.py`) and counts the LLM hub's tokens and their cost
+  at list prices.
+
+To run the chat or the benchmark against a local index, set
+`SPOT_TAG_SEARCH_URL=http://127.0.0.1:5081/search_osm_tag_v2` and `SPOT_BUNDLES_PATH` to the same
+sheet. The plan and the figures are in `docs/tag-bundles-and-images-plan.md`.
+
+---
+
 ## 🛡️ Behaviour test sets
 
 The gold standard only has one-shot sentences. What the bot declines, how it handles prompt
