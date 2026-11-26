@@ -438,6 +438,16 @@ tracked files and commits ahead of / behind `origin/main` (as of the last `git f
 bash scripts/lodestar_status.sh     # exit 1 when a repository is missing, off `lodestar` or modified
 ```
 
+The local stack for the end-to-end benchmark (PostGIS with Köln and North Macedonia, the tag
+search, the query API, the central NLP and this chat API, each built from its `lodestar`
+checkout) lives in the `kid2-spot` worktree; see its `e2e/README.md`. Data and outputs go to
+`data/work/` here, and the chat container reads `LLM_*` from this `.env`:
+
+```bash
+../lodestar/kid2-spot/e2e/stack.sh up      # or down, status, counts
+python3 ../lodestar/kid2-spot/e2e/smoke.py # one sentence through both paths, hop by hop
+```
+
 ---
 
 ## 🛡️ Behaviour test sets
