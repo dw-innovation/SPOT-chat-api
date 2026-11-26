@@ -20,7 +20,8 @@ Sources:
   (a sanity floor; reported as part "all").
 - `user`: object and attribute phrases from the prompt logs with the bundle a judge found right
   (`bundle_lab.demand write`; classes hit, wrong and attribute), split 70/30 by `split_70_30`.
-- Session 3 adds `wiki` phrases to `data/work/bundles/retrieval/testset.jsonl`.
+- `wiki`: English iD preset names and search terms whose preset tags equal an alternative of a
+  bundle, minus phrases that are already descriptors (`bundle_lab.world wiki-phrases`), split 70/30.
 
 Scoring: hits are reduced to bundles in rank order (first hit per bundle). A hit counts when the
 bundle id is expected, or when its tags (IMR) equal an expected bundle's tags, so a test set

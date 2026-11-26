@@ -321,6 +321,22 @@ python -m bundle_lab.index down                   # stop the lab's containers
   python -m bundle_lab.demand judge       # classify phrases asked in >= 3 distinct prompts
   python -m bundle_lab.demand write       # data/work/bundles/demand.xlsx + retrieval rows
   ```
+- `world` compares the sheet with how the world tags: taginfo counts (popular tags, top keys, every
+  sheet tag, value distributions of property candidates), the OSM wiki's deprecated tags and Map
+  features, and the iD tagging schema's presets and search terms (English and the logs' main
+  languages). Downloads are cached in `data/work/taginfo/` and `data/work/world/`, one request per
+  second; iD preset names and terms join the retrieval test as source `wiki`:
+
+  ```bash
+  python -m bundle_lab.world fetch          # cached downloads
+  python -m bundle_lab.world report         # data/work/bundles/world.xlsx: coverage, uncovered, unused, deprecated, iD terms
+  python -m bundle_lab.world wiki-phrases   # retrieval source `wiki` (split 70/30)
+  ```
+- `imports` lists which keys the database import keeps (`filter.lua`'s `allowed_tags.txt` of
+  SPOT-osm2pgsql-docker, cloned to `data/work/src/`) and which bundles can therefore never match:
+  `python -m bundle_lab.imports table` writes `data/work/bundles/import_keys.xlsx`;
+  `python -m bundle_lab.imports probe --url <query API>` checks each key with one read query (at
+  most 1 per second, 300 in total).
 
 To run the chat or the benchmark against a local index, set
 `SPOT_TAG_SEARCH_URL=http://127.0.0.1:5081/search_osm_tag_v2` and `SPOT_BUNDLES_PATH` to the same
