@@ -333,9 +333,14 @@ def report(sheet=BASE_SHEET, out=LINT_XLSX, ranks=RETRIEVAL / "base_ranks.csv", 
     for i, ds in by_row.items():
         typo_items = [d for d in ds if typography_fixes(d) != d]
         if typo_items:
+            # a fixed spelling that the bundle already has (any case) is dropped, not written twice
+            others = {d.lower() for d in ds if d not in typo_items}
+            fixed = [typography_fixes(d) for d in typo_items if typography_fixes(d).lower() not in others]
             rows.append(row("descriptors", "fix", ref(df, i), bundle_name(df.loc[i]), "descriptors",
-                            "|".join(typo_items), "|".join(typography_fixes(d) for d in typo_items),
-                            "typographic characters (non-breaking hyphen, curly quotes): users type - and '",
+                            "|".join(typo_items), "|".join(fixed),
+                            "typographic characters (non-breaking hyphen, curly quotes): users type - and '"
+                            + ("" if len(fixed) == len(typo_items) else "; a fixed spelling the bundle already "
+                               "has is dropped"),
                             "low", "format"))
             for d in typo_items:
                 findings.append(finding("format", df, i, d, "typographic character", "fix row"))
@@ -509,7 +514,7 @@ def report(sheet=BASE_SHEET, out=LINT_XLSX, ranks=RETRIEVAL / "base_ranks.csv", 
         if proposal and proposal != current:
             geo_rows += 1
             evidence = (f"taginfo: {share:.0%} of {total:,} objects with the bundle's tags are nodes "
-                        f"(main key {key}{', mostly lines' if line else ''}); 'area' marks objects that can "
+                        f"(main key {key}{', a key mostly on lines' if line else ''}); 'area' marks objects that can "
                         f"contain others in data generation")
             findings.append(finding("geometry", df, i, current or "(empty)", evidence, f"fix row: {proposal}"))
             rows.append(row("geometry", "fix", ref(df, i), bundle_name(df.loc[i]), "area/point", current, proposal,
@@ -585,8 +590,9 @@ def check_rows(df: pd.DataFrame, rows: list[dict]) -> None:
     for i, cell in result["descriptors"].items():
         for d in raw_items(cell, "descriptors"):
             key = clean(d).lower()
-            if key in seen and seen[key] != i:
-                raise ValueError(f"after all lint rows, '{key}' is in two bundles")
+            if key in seen:
+                where = "in two bundles" if seen[key] != i else "twice in one bundle (the index lowercases)"
+                raise ValueError(f"after all rows, '{key}' is {where}")
             seen[key] = i
 
 

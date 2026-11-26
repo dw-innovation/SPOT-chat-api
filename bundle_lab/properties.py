@@ -581,7 +581,7 @@ def import_proposal(offline: bool = False) -> dict:
             "new_rows_max": int(round(uses * (1 - kept_share))),
             "mean_value_len": round(mean_len, 1) if mean_len is not None else "",
             "stored_mb": round(size / 1e6, 1) if size is not None else "",
-            "line_note": "mostly on ways: unclosed ways get no row under filter.lua (create='area')"
+            "line_note": "mostly on ways: only closed ways (areas, buildings) get a row under filter.lua (create='area')"
             if st.get("ways", 0) > 0.6 * max(uses, 1) else
             "mostly on relations: only boundaries are imported as relations"
             if st.get("relations", 0) > 0.6 * max(uses, 1) else "",
@@ -630,8 +630,9 @@ def proposal_text(table: pd.DataFrame, summary: dict, script: set[str], local: s
         "- `filter.lua` builds every way as an area (`create = 'area'`): unclosed ways (most roads, paths,",
         "  rivers, railways) get no row under osm2pgsql 1.x, and the second `process_relation` replaces the",
         "  first, so only administrative boundaries are imported as relations. Keys mostly used on ways",
-        "  (note `ways` below: maxspeed, oneway, lit, surface, width, bicycle) only help once unclosed ways",
-        "  are imported as lines; the same holds for the existing lanes and road bundles. Keys mostly on",
+        "  (note `ways` below) help on closed ways (buildings, areas: building:levels, roof:colour) as soon",
+        "  as they are added; on roads (maxspeed, oneway, lit, surface, width, bicycle) only once unclosed",
+        "  ways are imported as lines; the same holds for the existing lanes and road bundles. Keys mostly on",
         "  relations (note `relations`: type, restriction, route) need relations imported as well.",
         "",
         "## Keys to add, ranked",

@@ -83,7 +83,7 @@ def test_write_changes_keeps_other_sources_and_team_decisions(tmp_path):
     changes.write_changes(df.to_dict(orient="records"), "", path)
     changes.write_changes([{"id": "L001", "kind": "fix", "source": "lint:format", "before": "new"}], "lint", path)
     df = changes.read_changes(path).set_index("id")
-    assert set(df.index) == {"L001", "N001"}
+    assert list(df.index) == ["L001", "N001"]          # rewritten rows keep their place: later rows build on them
     assert df.at["L001", "team_decision"] == "accept" and df.at["L001", "before"] == "new"
     # a measured row keeps its trial result when it is written again unchanged, not when it changes
     df = df.reset_index()
@@ -93,6 +93,13 @@ def test_write_changes_keeps_other_sources_and_team_decisions(tmp_path):
     assert changes.read_changes(path).set_index("id").at["L001", "trial_result"] == "measured"
     changes.write_changes([{"id": "L001", "kind": "fix", "source": "lint:format", "before": "newer"}], "lint", path)
     assert changes.read_changes(path).set_index("id").at["L001", "trial_result"] == ""
+
+
+def test_check_rows_refuses_a_descriptor_twice_in_one_bundle():
+    curly = sheet(("a", "politician's office|Politician\u2019s Office", "office=politician", "point"))
+    with pytest.raises(ValueError, match="twice in one bundle"):
+        lint.check_rows(curly, [row("fix", before="Politician\u2019s Office", after="Politician's Office")])
+    lint.check_rows(curly, [row("fix", before="Politician\u2019s Office", after="")])
 
 
 def test_cleaned_cell_and_typography():

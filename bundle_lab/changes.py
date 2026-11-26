@@ -227,19 +227,24 @@ def read_changes(path=CHANGES_XLSX) -> pd.DataFrame:
 
 
 def write_changes(rows: list[dict], source_prefix: str, path=CHANGES_XLSX) -> pd.DataFrame:
-    """Replace the rows whose `source` starts with `source_prefix`, keep every other row, the
-    team_decision of a row id that stays and the trial_result of a row that did not change."""
+    """Replace the rows whose `source` starts with `source_prefix` in place (new sources go last), keep
+    every other row, the team_decision of a row id that stays and the trial_result of a row that did not
+    change."""
     old = read_changes(path)
     decisions = dict(zip(old["id"], old["team_decision"]))
     same = ["id", "bundle_index", "field", "before", "after", "target_index"]
     trials = {tuple(r[c] for c in same): r["trial_result"] for r in old.to_dict(orient="records")}
-    keep = old[~old["source"].str.startswith(source_prefix)]
+    mine = old["source"].str.startswith(source_prefix)
+    keep = old[~mine]
+    # the rows go back where this source's rows stood: later sessions' rows are written on top of
+    # earlier ones and apply in list order
+    at = int(mine.values.argmax()) if mine.any() else len(keep)    # rows of other sources before them
     new = pd.DataFrame(rows, columns=COLUMNS).fillna("")
     new["team_decision"] = [own or decisions.get(i, "") for i, own in zip(new["id"], new["team_decision"])]
     # a row that did not change keeps its trial result until it is measured again
     new["trial_result"] = [own or trials.get(tuple(str(r[c]) for c in same), "")
                            for own, r in zip(new["trial_result"], new.to_dict(orient="records"))]
-    out = pd.concat([keep, new], ignore_index=True)
+    out = pd.concat([keep.iloc[:at], new, keep.iloc[at:]], ignore_index=True)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
         out.to_excel(writer, sheet_name="changes", index=False)
