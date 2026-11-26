@@ -456,7 +456,8 @@ queries that differ from their gold. Output:
 
 - `testset_results.xlsx` — one row per turn: what was expected, what happened, which check failed
 - `testset_results.jsonl` + `testset_gold.xlsx` (sheet `testsets`) — the turns that have a gold
-  query, as a prediction file and a gold sheet for SPOT's benchmarking scripts
+  query, as a prediction file and a gold sheet for SPOT's benchmarking scripts (with `--out
+  dir/x.xlsx` they go next to it as `dir/x.jsonl` and `dir/x_gold.xlsx`)
 
 With `--gold`, more dialogues are derived from the gold sentences: the chat starts with the gold
 query and asks for one mechanical edit (new distance, new area, drop an object, ...), or builds

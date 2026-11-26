@@ -14,7 +14,8 @@ not, the query, reported limits, the reply).
 
 Writes one row per turn to --out and prints a summary. Turns with a gold query also go to
 --jsonl and --gold-out, a prediction file and a gold sheet for SPOT's benchmarking scripts
-(the sheet is named "testsets"). Uses the same LLM settings as the app (.env).
+(the sheet is named "testsets"; by default next to --out, so a run with --out elsewhere writes
+nothing into the working directory). Uses the same LLM settings as the app (.env).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import argparse
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pandas as pd
 import yaml
@@ -261,6 +263,18 @@ def stability(runs: dict[str, list[list[TurnResult]]]) -> None:
         print("       differing: " + ", ".join(unstable[:20]) + (" ..." if len(unstable) > 20 else ""))
 
 
+DEFAULT_OUT = "testset_results.xlsx"
+
+
+def side_outputs(out: str, jsonl: str | None, gold_out: str | None) -> tuple[str, str]:
+    """The prediction file and gold sheet: as given, else next to --out (`<out>.jsonl`,
+    `<out>_gold.xlsx`); with the default --out, the old names testset_results.jsonl / testset_gold.xlsx."""
+    if out == DEFAULT_OUT:
+        return jsonl or "testset_results.jsonl", gold_out or "testset_gold.xlsx"
+    stem = Path(out).with_suffix("")
+    return jsonl or f"{stem}.jsonl", gold_out or f"{stem}_gold.xlsx"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", help="test set files (default: all in testsets/)")
@@ -280,11 +294,12 @@ def main() -> None:
     parser.add_argument("--retries", type=int, default=2, help="extra attempts for a turn after an API error")
     parser.add_argument("--no-cache", action="store_true",
                         help="ask a LiteLLM proxy for fresh answers (same as LLM_NO_CACHE=1)")
-    parser.add_argument("--out", default="testset_results.xlsx", help=".xlsx output")
-    parser.add_argument("--jsonl", default="testset_results.jsonl",
-                        help="predictions of the gold turns, for SPOT's benchmarking scripts")
-    parser.add_argument("--gold-out", default="testset_gold.xlsx", help="gold sheet matching --jsonl")
+    parser.add_argument("--out", default=DEFAULT_OUT, help=".xlsx output")
+    parser.add_argument("--jsonl", help="predictions of the gold turns, for SPOT's benchmarking scripts "
+                                        "(default: next to --out, <out>.jsonl)")
+    parser.add_argument("--gold-out", help="gold sheet matching --jsonl (default: next to --out, <out>_gold.xlsx)")
     args = parser.parse_args()
+    args.jsonl, args.gold_out = side_outputs(args.out, args.jsonl, args.gold_out)
 
     titles, cases = collect(args)
     if not cases:

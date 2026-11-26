@@ -94,3 +94,19 @@ def test_team_package_finds_rows_that_build_on_earlier_rows():
         {"id": "G4", "kind": "fix", "bundle_index": "b", "field": "descriptors", "before": "bar", "after": "pub"},
     ]
     assert team.dependencies(rows) == {"G1": ["L1"], "G3": ["G2"]}
+
+
+def test_team_drop_note_names_dropped_fixes_and_asked_for_bundles():
+    import pandas as pd
+    from bundle_lab.team import drop_note
+    team = pd.DataFrame([
+        {"id": "L1", "kind": "fix", "bundle_name": "tea room", "evidence": "typo", "trial_verdict": "drop: x"},
+        {"id": "P1", "kind": "new_property", "bundle_name": "fax number", "evidence": "users: 'fax' 2 (sum 2)",
+         "trial_verdict": "drop: y"},
+        {"id": "G1", "kind": "new_core", "bundle_name": "kiosk", "evidence": "users: 'kiosk' 1",
+         "trial_verdict": "keep: z"},
+    ])
+    note = drop_note(team)
+    assert "L1 (tea room)" in note and "P1 (fax number)" in note and "G1" not in note
+    assert "not a recommendation" in note
+    assert drop_note(team.assign(trial_verdict="keep")) == "The trial dropped no row."

@@ -57,6 +57,34 @@ HOW_TO_DECIDE = [
 ]
 
 
+def drop_note(team: pd.DataFrame) -> str:
+    """Plain words on what the trial's drop rule hits: fixes of the sheet's own format and spelling, and
+    rows users asked for. The rule is strict (no tolerance, dev phrases only, often one to three
+    phrases), so 'drop' is a flag to look at, not a recommendation to reject."""
+    verdict = team["trial_verdict"].astype(str)
+    drops = team[verdict.str.startswith("drop")]
+    if drops.empty:
+        return "The trial dropped no row."
+    fixes = drops[drops["kind"] == "fix"]
+    asked = drops[drops["evidence"].astype(str).str.contains(r"users: '", regex=True)]
+    asked = asked[asked["kind"].isin(["new_core", "new_property"])]
+
+    def ids(df):
+        return ", ".join(f"{r['id']} ({str(r['bundle_name']).strip()})" for r in df.to_dict(orient="records"))
+
+    parts = [f"'drop' is a flag, not a recommendation to reject: the rule has no tolerance, decides on dev phrases "
+             f"only, and {len(drops)} rows were dropped, many on one to three phrases (sheet 'drops'). Some drops are "
+             f"artifacts of the test: a phrase labelled with the nearest old bundle before the new one existed "
+             f"counts as a miss when the new bundle answers it."]
+    if len(fixes):
+        parts.append(f"It drops fixes of the sheet's own format or spelling, which are right whatever the score: "
+                     f"{ids(fixes)}.")
+    if len(asked):
+        parts.append(f"It drops new bundles that users asked for (prompt counts in the evidence): {ids(asked)}.")
+    parts.append("candidate_trial_keep.xlsx leaves all drop rows out; accept the ones you want by hand.")
+    return " ".join(parts)
+
+
 def dependencies(rows: list[dict]) -> dict[str, list[str]]:
     """row id -> earlier row ids it builds on (static check; see the module docstring)."""
     created = {new_id(r["id"]): r["id"] for r in rows if r["kind"] in ("split", "new_core", "new_property")}
@@ -119,7 +147,8 @@ def build(out: Path = TEAM) -> dict:
     help_rows = list(COLUMN_HELP.items()) + [("depends_on", "rows this row builds on: decide them first")]
     with pd.ExcelWriter(out / "changes.xlsx", engine="openpyxl") as xw:
         team.to_excel(xw, sheet_name="changes", index=False)
-        pd.DataFrame(HOW_TO_DECIDE, columns=["step", "what to do"]).to_excel(xw, sheet_name="How to decide", index=False)
+        pd.DataFrame(HOW_TO_DECIDE + [("drops", drop_note(team))], columns=["step", "what to do"]).to_excel(
+            xw, sheet_name="How to decide", index=False)
         summary.to_excel(xw, sheet_name="summary")
         drops.to_excel(xw, sheet_name="drops", index=False)
         dep_table.to_excel(xw, sheet_name="depends_on", index=False)
@@ -131,7 +160,7 @@ def build(out: Path = TEAM) -> dict:
     for src, name in copies.items():
         if src.exists():
             shutil.copy2(src, out / name)
-    (out / "README.md").write_text(README, encoding="utf-8")
+    (out / "README.md").write_text(README.replace("{drop_note}", drop_note(team)), encoding="utf-8")
     counts = {"rows": len(team), "with_dependency": len(deps), "drops_sheet": len(drops),
               "verdicts": dict(Counter(verdict)), "files": sorted(p.name for p in out.iterdir())}
     print(counts)
@@ -151,6 +180,8 @@ unchanged. Everything here was measured on a local copy of the tag search (`bund
   phrases behind it), "depends_on", "README" (columns).
 - `candidate_trial_keep.xlsx`: the sheet with every row the trial kept (301 rows, 896 bundles),
   ready to try as it is.
+
+On the trial's drops: {drop_note}
 - `import_proposal.md` / `.xlsx`: database import keys the new bundles need, ranked by the bundles
   they unblock, with the expected growth of the database.
 - `search_proposals.md`, `search_exp.xlsx`, `tagsearch_fusion.py`: proposals for the tag search
