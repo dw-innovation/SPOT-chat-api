@@ -379,6 +379,26 @@ python -m bundle_lab.index down                   # stop the lab's containers
   python -m bundle_lab.properties measure           # each group of property rows on the gap candidate (dev only)
   python -m bundle_lab.properties import-proposal   # data/work/bundles/import_proposal.md
   ```
+- `apply` turns the change list into a new sheet in one step: the rows the team marked
+  `accept` (default), the rows the trial kept (`--rows keep`) or all rows, optionally only some
+  kinds, without the rows that need the import (`--without-import`) or without some ids. A row
+  that builds on a row left out stops the run, or is left out and listed with `--skip-stale`:
+
+  ```bash
+  python -m bundle_lab.apply --out data/work/bundles/team/accepted.xlsx      # team_decision = accept
+  python -m bundle_lab.apply --rows keep --out data/work/bundles/candidates/keep.xlsx
+  ```
+- `trial` measures the whole list on the retrieval test, dev and held-out, strict and
+  relabelled: each kind alone and left out, all rows, all without the import-blocked rows, and
+  each suspect row left out alone; it writes a keep / drop verdict per row (`trial_verdict`,
+  from the dev part only), the kept candidate and `data/work/bundles/trial.xlsx`. Split rows are
+  judged on the official benchmark (`splits` compares their gold sentences across runs):
+
+  ```bash
+  python -m bundle_lab.trial measure        # runs and leave-one-out (resumable, data/work/session7/)
+  python -m bundle_lab.trial verdicts       # trial_verdict, candidates/trial_keep.xlsx, trial.xlsx
+  python -m bundle_lab.trial splits cand_*_eval.xlsx --vs base_*_eval.xlsx
+  ```
 
 To run the chat or the benchmark against a local index, set
 `SPOT_TAG_SEARCH_URL=http://127.0.0.1:5081/search_osm_tag_v2` and `SPOT_BUNDLES_PATH` to the same

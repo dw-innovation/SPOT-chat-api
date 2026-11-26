@@ -43,7 +43,8 @@ CHANGES_XLSX = WORK / "changes.xlsx"
 BASE_SHEET = WORK / "base.xlsx"
 
 COLUMNS = ["id", "kind", "group", "bundle_index", "bundle_name", "field", "before", "after", "target_index",
-           "evidence", "needs_import", "needs_query", "risk", "source", "trial_result", "team_decision"]
+           "evidence", "needs_import", "needs_query", "risk", "source", "trial_result", "trial_verdict",
+           "team_decision"]
 KINDS = {"fix", "remove", "split", "merge", "new_core", "new_property",
          "descriptor_add", "descriptor_remove", "descriptor_move"}
 ITEM_FIELDS = {"descriptors": "|", "tags": ","}
@@ -66,6 +67,7 @@ COLUMN_HELP = {
     "risk": "low (no effect on matching), medium (changes what matches), high (changes meaning)",
     "source": "the tool and check that wrote the row",
     "trial_result": "the group's retrieval figures, dev part only (base -> candidate)",
+    "trial_verdict": "the trial's keep / drop for the row and why (session 7, `bundle_lab.trial`)",
     "team_decision": "for the team: accept / reject / change",
 }
 
@@ -228,8 +230,8 @@ def read_changes(path=CHANGES_XLSX) -> pd.DataFrame:
 
 def write_changes(rows: list[dict], source_prefix: str, path=CHANGES_XLSX) -> pd.DataFrame:
     """Replace the rows whose `source` starts with `source_prefix` in place (new sources go last), keep
-    every other row, the team_decision of a row id that stays and the trial_result of a row that did not
-    change."""
+    every other row, the team_decision of a row id that stays and the trial_result and trial_verdict of a
+    row that did not change."""
     old = read_changes(path)
     decisions = dict(zip(old["id"], old["team_decision"]))
     same = ["id", "bundle_index", "field", "before", "after", "target_index"]
@@ -242,8 +244,11 @@ def write_changes(rows: list[dict], source_prefix: str, path=CHANGES_XLSX) -> pd
     new = pd.DataFrame(rows, columns=COLUMNS).fillna("")
     new["team_decision"] = [own or decisions.get(i, "") for i, own in zip(new["id"], new["team_decision"])]
     # a row that did not change keeps its trial result until it is measured again
+    verdicts = {tuple(r[c] for c in same): r["trial_verdict"] for r in old.to_dict(orient="records")}
     new["trial_result"] = [own or trials.get(tuple(str(r[c]) for c in same), "")
                            for own, r in zip(new["trial_result"], new.to_dict(orient="records"))]
+    new["trial_verdict"] = [own or verdicts.get(tuple(str(r[c]) for c in same), "")
+                            for own, r in zip(new["trial_verdict"], new.to_dict(orient="records"))]
     out = pd.concat([keep.iloc[:at], new, keep.iloc[at:]], ignore_index=True)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
