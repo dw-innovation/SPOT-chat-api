@@ -310,6 +310,17 @@ python -m bundle_lab.index down                   # stop the lab's containers
   held-out). The same sheet gives the same figures every time.
 - `hub_usage` runs a script (e.g. `evaluate.py`) and counts the LLM hub's tokens and their cost
   at list prices.
+- `demand` finds what users ask for: an LLM pass over the (git-ignored) prompt logs extracts the
+  object and attribute phrases of every distinct prompt, the local tag search ranks bundles for
+  each phrase, a second LLM pass classifies the frequent ones (hit / wrong / missing / attribute /
+  not_osm), and the labelled phrases join the retrieval test as source `user` (split 70/30):
+
+  ```bash
+  python -m bundle_lab.demand extract     # phrases per prompt, resumable (data/work/session2/)
+  python -m bundle_lab.demand search      # count + local tag search
+  python -m bundle_lab.demand judge       # classify phrases asked in >= 3 distinct prompts
+  python -m bundle_lab.demand write       # data/work/bundles/demand.xlsx + retrieval rows
+  ```
 
 To run the chat or the benchmark against a local index, set
 `SPOT_TAG_SEARCH_URL=http://127.0.0.1:5081/search_osm_tag_v2` and `SPOT_BUNDLES_PATH` to the same

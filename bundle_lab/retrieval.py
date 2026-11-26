@@ -18,7 +18,9 @@ Sources:
   `data/work/bundles/retrieval/gold_unmapped.txt`).
 - `descriptors`: every descriptor of the sheet under test, which should find its own bundle
   (a sanity floor; reported as part "all").
-- Later sessions add `user` and `wiki` phrases to `data/work/bundles/retrieval/testset.jsonl`.
+- `user`: object and attribute phrases from the prompt logs with the bundle a judge found right
+  (`bundle_lab.demand write`; classes hit, wrong and attribute), split 70/30 by `split_70_30`.
+- Session 3 adds `wiki` phrases to `data/work/bundles/retrieval/testset.jsonl`.
 
 Scoring: hits are reduced to bundles in rank order (first hit per bundle). A hit counts when the
 bundle id is expected, or when its tags (IMR) equal an expected bundle's tags, so a test set

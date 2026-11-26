@@ -95,6 +95,8 @@ def es_up() -> None:
            "-e", f"http.port={ES_PORT}", "-e", f"transport.port={ES_PORT + 100}", "-e", "http.host=127.0.0.1",
            "-e", "transport.host=127.0.0.1", "-e", "xpack.security.enabled=false", "-e", "discovery.type=single-node",
            "-e", "ES_JAVA_OPTS=-Xms2g -Xmx2g", "-e", "cluster.routing.allocation.disk.threshold_enabled=false",
+           # one write thread: documents reach the segment (and its HNSW graph) in file order on every build
+           "-e", "thread_pool.write.size=1",
            ES_IMAGE, capture=True)
     wait_for(ES_URL)
 
@@ -120,7 +122,20 @@ def build(sheet: str, name: str) -> dict:
     out = _worker("index", "--file", f"/work/index/{name}.jsonl", "--index", name, "--cache", "/work/emb")
     report = json.loads(out.splitlines()[-1])
     report["rows"] = rows
+    settle(name)
     return report
+
+
+def settle(name: str, seconds: int = 120) -> None:
+    """Wait until the index is one searchable segment, so queries right after a build see the merged graph."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        with urllib.request.urlopen(f"{ES_URL}/_cat/segments/{name}?h=segment,searchable&format=json", timeout=10) as r:
+            segments = json.load(r)
+        if len(segments) == 1 and str(segments[0].get("searchable")) == "true":
+            break
+        urllib.request.urlopen(urllib.request.Request(f"{ES_URL}/{name}/_refresh", method="POST"), timeout=30).close()
+        time.sleep(1)
 
 
 def embed(texts: list[str]) -> None:

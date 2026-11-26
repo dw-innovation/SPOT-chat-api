@@ -25,6 +25,8 @@ from pathlib import Path
 # Together); the hub runs its own deployment, so the team has to supply the internal price.
 PRICES = {
     "gpt-oss-120b": (0.15, 0.60),
+    "gpt-5-nano": (0.05, 0.40),     # OpenAI list prices
+    "gpt-5-mini": (0.25, 2.00),
 }
 
 _lock = threading.Lock()

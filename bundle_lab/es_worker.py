@@ -69,6 +69,9 @@ def build_index(rows: list[dict], index: str, cache: Cache, settings: dict, mapp
     added = cache.fill(names)
     es.indices.delete(index=index, ignore_unavailable=True)
     es.indices.create(index=index, settings=settings, mappings=mappings)
+    # No timed refreshes while loading: segment boundaries (and so the HNSW graph after the merge)
+    # would depend on timing, and the same sheet would give slightly different kNN hits per build.
+    es.indices.put_settings(index=index, settings={"index": {"refresh_interval": "-1"}})
     actions = ({
         "_index": index,
         "_source": {
@@ -79,6 +82,7 @@ def build_index(rows: list[dict], index: str, cache: Cache, settings: dict, mapp
     helpers.bulk(es, actions, chunk_size=500)
     es.indices.refresh(index=index)
     es.indices.forcemerge(index=index, max_num_segments=1)   # one segment: the same HNSW graph every time
+    es.indices.put_settings(index=index, settings={"index": {"refresh_interval": None}})
     es.indices.refresh(index=index)
     count = es.count(index=index)["count"]
     print(json.dumps({"index": index, "docs": count, "new_vectors": added}))
