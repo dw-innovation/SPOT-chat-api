@@ -61,8 +61,9 @@ def test_parse_deprecated_template():
 
 
 def test_parse_wiki_titles_and_id_deprecated():
-    assert world.parse_wiki_titles(["Tag:amenity=bar", "Key:wood", "Category:X", "DE:Tag:shop=bakery"]) == [
-        ("amenity", "bar"), ("wood", "")]
+    assert world.parse_wiki_titles(["Tag:amenity=bar", "Key:wood", "Category:X", "DE:Tag:shop=bakery",
+                                     "Tag:cycleway=opposite lane", "Key:man made"]) == [
+        ("amenity", "bar"), ("wood", ""), ("cycleway", "opposite_lane"), ("man_made", "")]
     rows = world.parse_id_deprecated([
         {"old": {"amenity": "sauna"}, "replace": {"leisure": "sauna"}},
         {"old": {"highway": "ford"}, "replace": {"ford": "yes"}},

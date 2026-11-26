@@ -2,7 +2,7 @@
 
     python -m bundle_lab.demand extract [--model GPT-oss-120b] [--limit N]   # phrases per distinct prompt (hub)
     python -m bundle_lab.demand search                                     # count, embed, local tag search
-    python -m bundle_lab.demand judge [--model GPT-5-mini] [--min-prompts 3]  # classify frequent phrases (hub)
+    python -m bundle_lab.demand judge [--model GPT-5-mini] [--min-prompts 2]  # classify frequent phrases (hub)
     python -m bundle_lab.demand write                                      # demand.xlsx, retrieval test, summary
     python -m bundle_lab.demand sample [--n 100]                           # rows for the hand check
 
@@ -581,7 +581,7 @@ def main() -> None:
     sub.add_parser("search")
     j = sub.add_parser("judge")
     j.add_argument("--model", default="GPT-5-mini")
-    j.add_argument("--min-prompts", type=int, default=3)
+    j.add_argument("--min-prompts", type=int, default=2)
     j.add_argument("--batch", type=int, default=10)
     j.add_argument("--workers", type=int, default=6)
     j.add_argument("--reasoning", default="low")

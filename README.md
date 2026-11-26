@@ -318,7 +318,7 @@ python -m bundle_lab.index down                   # stop the lab's containers
   ```bash
   python -m bundle_lab.demand extract     # phrases per prompt, resumable (data/work/session2/)
   python -m bundle_lab.demand search      # count + local tag search
-  python -m bundle_lab.demand judge       # classify phrases asked in >= 3 distinct prompts
+  python -m bundle_lab.demand judge       # classify phrases asked in >= 2 distinct prompts
   python -m bundle_lab.demand write       # data/work/bundles/demand.xlsx + retrieval rows
   ```
 - `world` compares the sheet with how the world tags: taginfo counts (popular tags, top keys, every

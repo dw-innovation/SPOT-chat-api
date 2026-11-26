@@ -292,14 +292,15 @@ def parse_deprecated_template(wikitext: str) -> list[dict]:
 
 
 def parse_wiki_titles(titles: list[str]) -> list[tuple[str, str]]:
-    """'Tag:amenity=bar' -> (amenity, bar); 'Key:wood' -> (wood, '')."""
+    """'Tag:amenity=bar' -> (amenity, bar); 'Key:wood' -> (wood, ''). Wiki titles show underscores as
+    spaces ('Tag:cycleway=opposite lane'), so spaces become underscores again in keys and values."""
     out = []
     for t in titles:
         if t.startswith("Tag:") and "=" in t:
             k, v = t[4:].split("=", 1)
-            out.append((k.replace(" ", "_") if " " in k and "_" not in k else k, v))
+            out.append((k.replace(" ", "_"), v.replace(" ", "_")))
         elif t.startswith("Key:"):
-            out.append((t[4:], ""))
+            out.append((t[4:].replace(" ", "_"), ""))
     return out
 
 

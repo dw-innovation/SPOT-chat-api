@@ -7,7 +7,7 @@ SPOT's database is filled by osm2pgsql with `filter.lua` from SPOT-osm2pgsql-doc
 kept only when the object has a key from `allowed_tags.txt`, and only those keys are stored. So a
 bundle whose every alternative needs a key that is not on the list can never match. Lists read:
 - `script`: `data/allowed_tags.txt` of the public repository (a clone in `data/work/src/`), the
-  documented import (46 keys);
+  documented import (47 keys);
 - `local_2024`: a longer `allowed_tags.txt` (Sep 2024) found in a local scratch folder; it is a
   superset of `script` and may be what a later import used (provenance unknown);
 - `proposed`: the 241 keys the capability review proposed (`review/keep_keys.txt`), for reference.
