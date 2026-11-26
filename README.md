@@ -448,6 +448,12 @@ checkout) lives in the `kid2-spot` worktree; see its `e2e/README.md`. Data and o
 python3 ../lodestar/kid2-spot/e2e/smoke.py # one sentence through both paths, hop by hop
 ```
 
+The benchmark harness runs from the `kid2-spot` worktree (`cd ../lodestar/kid2-spot`): `python
+-m e2e run --path both --set harness` sends a case set through both paths the way the frontend
+does (the chat path runs the frontend's own conversion code with Node), with recorded geocoding,
+and writes one JSONL row per case with every hop under `data/work/e2e/runs/`; `python -m e2e
+diff <run A> <run B>` shows which hops differ between two runs.
+
 ---
 
 ## 🛡️ Behaviour test sets
