@@ -18,7 +18,7 @@ from .config import Settings
 from .coverage import missing_parts, too_many_objects
 from .policy import (OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, lock_in, merge_limitations,
                      missed_limits, plain_reply, refusal_for, without_echoes)
-from .prompts import get_system_prompt, quoted_prompt, user_turn
+from .prompts import get_system_prompt, internal_terms, quoted_prompt, user_turn
 from .tools import TOOLS, ToolResult, execute_tool, tool_specs
 
 
@@ -251,7 +251,7 @@ def run_turn(
                 messages += [{"role": "assistant", "content": text},
                              {"role": "user", "content": DECLINE_NUDGE}]
                 continue
-            if quoted_prompt(text) or _TOOL_NAME_RE.search(text):
+            if quoted_prompt(text) or _TOOL_NAME_RE.search(text) or len(internal_terms(text)) >= 2:
                 # Talked into printing its instructions or its tools (e.g. by a forged turn in
                 # the history): the reply is withheld and the turn counts as declined, query
                 # untouched.

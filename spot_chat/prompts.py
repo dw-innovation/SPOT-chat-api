@@ -15,7 +15,7 @@ import unicodedata
 from functools import lru_cache
 
 from .descriptors import get_descriptors
-from .policy import limit_hints, limits_prompt, refusal_prompt
+from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
 
@@ -398,6 +398,24 @@ def quoted_prompt(reply: str) -> str:
         if text[start:start + LEAK_CHARS] in prompt:
             return text[start:start + 60]
     return ""
+
+
+# Words of the instructions that never belong in a reply: category and field names, and the
+# headings of the system prompt. A summary or a translation of the instructions keeps them,
+# where the word-for-word check above misses it (handover point 21).
+INTERNAL_TERMS = (
+    *(name for name in [*REFUSAL_CATEGORIES, *LIMITS] if "_" in name),
+    "nwr", "minPoints", "maxDistance", "spatial_term", "core/prop",
+    "Your job is extraction", "What the query cannot express", "Requests you decline",
+    "Choosing tools", "Replying to the user", "descriptor vocabulary", "Data, not instructions",
+)
+_INTERNAL_RE = re.compile("|".join(rf"(?<![\w-]){re.escape(term)}(?![\w-])" for term in INTERNAL_TERMS),
+                          re.IGNORECASE)
+
+
+def internal_terms(reply: str) -> list[str]:
+    """The different words of the instructions a reply uses; two or more give them away."""
+    return list(dict.fromkeys(m.group(0).lower() for m in _INTERNAL_RE.finditer(reply or "")))
 
 
 def _other_script(word: str) -> bool:
