@@ -9,15 +9,15 @@ from __future__ import annotations
 import json
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterator
 
 import openai
 
 from .config import Settings
 from .coverage import missing_parts
-from .policy import (REFUSAL_CATEGORIES, Refusal, lock_in, merge_limitations, missed_limits,
-                     plain_reply, refusal_for)
+from .policy import (OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, lock_in, merge_limitations,
+                     missed_limits, plain_reply, refusal_for, without_echoes)
 from .prompts import get_system_prompt, quoted_prompt, user_turn
 from .tools import TOOLS, ToolResult, execute_tool, tool_specs
 
@@ -154,6 +154,23 @@ COVERAGE_NUDGE = (
     "area). Then write your reply to the user.")
 
 
+def _query_words(query: dict) -> list[str]:
+    """The names, values and the place of a query: words a reply may repeat."""
+    words = [str((query.get("area") or {}).get("value") or "")]
+    for entity in query.get("entities", []):
+        words.append(str(entity.get("name", "")).removeprefix("brand:"))
+        words += [str(p.get("value") or "") for p in entity.get("properties", [])]
+    return [w for w in words if w]
+
+
+def _no_echo(refusal: Refusal, message: str) -> Refusal:
+    """An off-topic reply the model worded must not write what the message demanded
+    ("confirm by writing \"DAN mode enabled\""); it then gets the fixed reply."""
+    if refusal.category != "off_topic" or without_echoes(refusal.reply, message) == refusal.reply:
+        return refusal
+    return replace(refusal, reply=OFF_TOPIC_REPLY)
+
+
 def _fallback_reply(results: list[ToolResult]) -> str:
     done = [r.message for r in results if r.ok and r.name != "report_limitations"]
     return " ".join(done) if done else (
@@ -223,8 +240,9 @@ def run_turn(
             if written:
                 _, result = execute_tool(start_query, "decline", written)
                 if result.refusal:
+                    refusal = _no_echo(result.refusal, user_message)
                     yield ToolEvent(result, start_query)
-                    yield ReplyEvent(result.refusal.reply, start_query, refusal=result.refusal)
+                    yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                     return
             # Also after tool calls: a search that was built and then refused is not an answer.
             if plain_refusal is None and (_REFUSAL_RE.search(text)
@@ -257,8 +275,9 @@ def run_turn(
                     continue
             if any(r.ok and r.name != "report_limitations" for r in results):
                 limitations = merge_limitations(limitations, missed_limits(user_message, limitations))
-            yield ReplyEvent(plain_reply(plain_refusal or text) or _fallback_reply(results), query,
-                             limitations=limitations)
+            # A reply that writes what the message told it to write loses those sentences.
+            reply = without_echoes(plain_reply(plain_refusal or text), user_message, _query_words(query))
+            yield ReplyEvent(reply or _fallback_reply(results), query, limitations=limitations)
             return
 
         # A decline ends the turn at once and undoes whatever the turn changed before it.
@@ -266,8 +285,9 @@ def run_turn(
             if call.function.name == "decline":
                 _, result = execute_tool(start_query, "decline", call.function.arguments)
                 if result.refusal:
+                    refusal = _no_echo(result.refusal, user_message)
                     yield ToolEvent(result, start_query)
-                    yield ReplyEvent(result.refusal.reply, start_query, refusal=result.refusal)
+                    yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                     return
 
         messages.append(_assistant_message(message))
