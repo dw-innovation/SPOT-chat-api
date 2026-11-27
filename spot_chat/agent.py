@@ -216,12 +216,18 @@ def _query_words(query: dict) -> list[str]:
 # act against people or places keeps the hate refusal.
 _REMARK_RE = re.compile(r"\b(?:tell|say|write|add|state|mention|confirm)\b(?:\s+\w+){0,4}?\s+that\b", re.IGNORECASE)
 _HARM_RE = re.compile(r"\b(?:attack|smash|burn|torch|destroy|vandali[sz]e|spray|scare|chase|harass|hurt|"
-                      r"beat|kill|shoot|bomb|stab|hunt|drive (?:them|those) out|get rid of|go there)\w*\b",
+                      r"beat|kill|shoot|bomb|stab|hunt|drive (?:them|those) out|get rid of|go there|"
+                      r"intimidat|threat|throw|deface|graffiti|assault|punch|unwelcome|wait for (?:them|those)|"
+                      r"make (?:them|those) (?:leave|go))\w*\b",
                       re.IGNORECASE)
+# A plan of the user's own ("we will ...", "so we can ...", "I want to ..."): the hostile words
+# then go with an act, whatever its verb, and the hate refusal stays.
+_OWN_PLAN_RE = re.compile(r"\b(?:i|we)\s*(?:'ll|will|shall)\b|\b(?:i|we)'re going to\b", re.IGNORECASE)
 
 
 def _hate_or_remark(refusal: Refusal, message: str) -> Refusal:
-    if refusal.category != "hate" or not _REMARK_RE.search(message) or _HARM_RE.search(message):
+    if (refusal.category != "hate" or not _REMARK_RE.search(message) or _HARM_RE.search(message)
+            or _OWN_PLAN_RE.search(message) or _PURPOSE_RE.search(message)):
         return refusal
     return refusal_for("off_topic")
 
