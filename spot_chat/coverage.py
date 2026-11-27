@@ -41,6 +41,8 @@ _COUNT_RE = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*(?:-\s*)?(floors?|storeys?|storie
 _RANGE_RE = re.compile(r"\bbetween\s+(\d+(?:[.,]\d+)?)\s+(?:and|to)\s+\d+(?:[.,]\d+)?\s*([^\W\d_]+)",
                        re.IGNORECASE)
 
+_TOGETHER_RE = re.compile(r"\b(?:each|all|apart|of each other|from each other|from one another)\b",
+                          re.IGNORECASE)
 _AT_RE = re.compile(r"([^\W\d_][\w' -]{0,40}?)\s+at\s+(?:a|an|the)\s+([^\W\d_][\w' -]{0,40})", re.IGNORECASE)
 
 
@@ -219,10 +221,28 @@ def wrong_contains(message: str, query: dict) -> list[str]:
     return notes
 
 
+def unrelated_to_cluster(message: str, query: dict) -> list[str]:
+    """"a water taxi and two war memorials, each 0.25 mi apart": the distance of a cluster that
+    the user gives for all objects also relates the other objects to it."""
+    if len(query["entities"]) < 2 or not _TOGETHER_RE.search(message):
+        return []
+    related = {r["source"] for r in query["relations"]} | {r["target"] for r in query["relations"]}
+    written = [m for m in (_metres(d) for d in distances_in(message)) if m is not None]
+    clusters = [e for e in query["entities"] if e["type"] == "cluster" and e.get("maxDistance")
+                and any(_same(_metres(e["maxDistance"]) or -1, w) for w in written)]
+    loose = [e for e in query["entities"] if e["id"] not in related and e not in clusters]
+    if not clusters or not loose:
+        return []
+    cluster = clusters[0]
+    return [f"entity {e['id']} ({e['name']}) is not related to anything. If '{cluster['maxDistance']}' "
+            f"applies to all objects ('each', 'all ... apart'), also relate it to cluster {cluster['id']} "
+            f"({cluster['name']}) with that distance." for e in loose]
+
+
 def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
     """Everything above, for a query that a turn built from `message`."""
     if not query.get("entities"):
         return []
     return [*lost_lengths(message, query, limitations), *lost_counts(message, query, limitations),
             *lost_objects(message, query, limitations), *invented_parts(message, query),
-            *wrong_contains(message, query)]
+            *wrong_contains(message, query), *unrelated_to_cluster(message, query)]

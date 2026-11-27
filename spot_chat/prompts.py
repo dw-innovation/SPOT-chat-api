@@ -182,7 +182,9 @@ use the number and no spatial_term.
 - "all within X of each other" with more than two entities: connect the first entity to each \
 of the others (0->1, 0->2), all with value X. This also applies to clusters: "3 cafes and 2 \
 bakeries, all 450 m from each other" -> both clusters get maxDistance 450 m AND a distance \
-relation of 450 m connects them. Never leave out the relation because a cluster has maxDistance. When the user chains objects ("A near B, and B \
+relation of 450 m connects them. The same holds for "each X apart" after a list: "a \
+ferry terminal and three bike racks, each 80 m apart" -> the cluster of bike racks gets maxDistance \
+80 m AND a distance relation of 80 m to the ferry terminal. Never leave out the relation because a cluster has maxDistance. When the user chains objects ("A near B, and B \
 100 m from C"), follow the chain (0->1, 1->2).
 
 # Choosing tools
