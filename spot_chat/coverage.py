@@ -1,0 +1,181 @@
+"""Does a new search keep what the user asked for?
+
+When the model builds a new search, some parts of the message can get lost on the way: a
+distance or a height, an object that another object "has", a second bound of a range.
+`missing_parts` compares the message with the query the turn built and
+lists such parts as short notes. The chat loop shows them to the model once, which then fixes
+the query or leaves it as it is; nothing is changed here.
+
+The checks are deliberately narrow (English wording, SPOT's descriptor table): a note that is
+wrong costs one more model call, a part that is lost costs the user the search.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+from .descriptors import get_descriptors, norm
+from .schema import distances_in, in_metres, looks_like_distance, normalize_number
+
+# Descriptors that are also everyday words for something other than a searchable object
+# ("in this area", "on the map", "show me a place"), or for the search location itself.
+_NOT_OBJECTS = frozenset("""
+    area place spot location site map city town village country region district centre center
+    city center city centre downtown neighbourhood neighborhood street side way point view
+    stop end corner front top middle part one ones thing things option options time day night
+    distance kind type sort range radius surroundings vicinity outskirts edge border nature
+    building buildings wall walls roof floor entrance exit
+""".split()) | {"city center", "city centre", "point of interest"}
+
+
+# Numeric properties written as a number in front of a word, without a unit.
+_COUNT_RE = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*(?:-\s*)?(floors?|storeys?|stories|levels?|lanes?|tiers?|decks?)\b",
+                       re.IGNORECASE)
+# The lower bound of a range whose unit follows the upper one: "between 20 and 30 m".
+_RANGE_RE = re.compile(r"\bbetween\s+(\d+(?:[.,]\d+)?)\s+(?:and|to)\s+\d+(?:[.,]\d+)?\s*([^\W\d_]+)",
+                       re.IGNORECASE)
+
+
+def _plain(text) -> str:
+    text = unicodedata.normalize("NFKD", norm(text))
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[^\w ]+", "", text.replace("'", "").replace("’", ""))
+
+
+def _stem(word: str) -> str:
+    if word.endswith("ies") and len(word) > 4:
+        word = word[:-3] + "y"
+    elif word.endswith(("ches", "shes", "xes", "sses")):
+        word = word[:-2]
+    elif word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+        word = word[:-1]
+    return word[:-1] if word.endswith("y") and len(word) > 3 else word
+
+
+def _stems(text) -> set[str]:
+    """Words of a text in a form that survives plurals ("bakeries" ~ "bakery", "benches" ~
+    "bench")."""
+    return {_stem(word) for word in _plain(text).split() if len(word) >= 2}
+
+
+def _metres(text) -> float | None:
+    try:
+        return in_metres(text)
+    except (ValueError, KeyError):
+        return None
+
+
+def _number(text) -> float | None:
+    try:
+        return float(normalize_number(str(text)))
+    except ValueError:
+        return None
+
+
+def _lengths_in_query(query: dict) -> list[float]:
+    found = [r.get("value") for r in query["relations"]]
+    found += [e.get("maxDistance") for e in query["entities"]]
+    found += [p.get("value") for e in query["entities"] for p in e.get("properties", [])
+              if p.get("value") and looks_like_distance(p["value"])]
+    return [m for m in (_metres(v) for v in found if v) if m is not None]
+
+
+def _numbers_in_query(query: dict) -> list[float]:
+    values = [p.get("value") for e in query["entities"] for p in e.get("properties", []) if p.get("value")]
+    values += [e.get("minPoints") for e in query["entities"]]
+    found = []
+    for value in values:
+        match = re.match(r"\s*(\d+(?:[.,]\d+)?)", str(value or ""))
+        number = _number(match.group(1)) if match else None
+        if number is not None:
+            found.append(number)
+    return found
+
+
+def _texts_in_query(query: dict) -> str:
+    parts = [str((query.get("area") or {}).get("value") or "")]
+    for entity in query["entities"]:
+        parts.append(str(entity["name"]).removeprefix("brand:"))
+        parts += [f"{p.get('name', '')} {p.get('value') or ''}" for p in entity.get("properties", [])]
+    return " | ".join(_plain(p) for p in parts)
+
+
+def _reported(limitations, words: str) -> bool:
+    words = _plain(words)
+    return any(words and (words in _plain(item.get("detail", "")) or _plain(item.get("detail", "")) in words)
+               and item.get("detail") for item in limitations or [])
+
+
+def _same(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-6 * max(abs(a), abs(b), 1.0)
+
+
+def lost_lengths(message: str, query: dict, limitations=()) -> list[str]:
+    """Distances and heights the message gives that the query has nowhere."""
+    have = _lengths_in_query(query)
+    notes = []
+    written = list(distances_in(message))
+    for low, unit in _RANGE_RE.findall(message):
+        try:
+            written.append(f"{normalize_number(low)} {unit}")
+        except ValueError:
+            pass
+    for distance in dict.fromkeys(written):
+        metres = _metres(distance)
+        if metres is None or any(_same(metres, h) for h in have) or _reported(limitations, distance):
+            continue
+        number = distance.split()[0]
+        if any(number in str(item.get("detail", "")) for item in limitations or []):
+            continue
+        notes.append(f"'{distance}' is not in the query (a distance relation, a cluster's maxDistance "
+                     "or a property such as height).")
+    return notes
+
+
+def lost_counts(message: str, query: dict, limitations=()) -> list[str]:
+    """Numbers of floors, levels or lanes the message gives that no property has."""
+    have = _numbers_in_query(query)
+    notes = []
+    for number, word in _COUNT_RE.findall(message):
+        value = _number(number)
+        if value is None or any(_same(value, h) for h in have) or _reported(limitations, f"{number} {word}"):
+            continue
+        notes.append(f"'{number} {word}' is not in the query (a property with that number).")
+    return notes
+
+
+def lost_objects(message: str, query: dict, limitations=()) -> list[str]:
+    """Objects SPOT knows that the user wrote and the query has nowhere: an object another one
+    "has", the object type next to a brand, the second of two objects."""
+    descriptors = get_descriptors()
+    if descriptors is None:
+        return []
+    in_query = _texts_in_query(query)
+    query_stems = _stems(in_query)
+    quoted = " ".join(m.group(0) for m in re.finditer(r"\"[^\"]*\"|“[^”]*”|'[^']{3,}'", message))
+    notes = []
+    for name, wrote in descriptors.scan(message).objects:
+        key = norm(name)
+        # A word read as a typo of an object ("contained" -> container, "tree hundred") is left
+        # alone: only objects the user spelt as SPOT does (or as a plural) are checked.
+        if _stems(wrote) != _stems(name) or re.search(rf"\b{re.escape(wrote)}\s+(?:hundred|thousand)\b",
+                                                        message, re.IGNORECASE):
+            continue
+        if key in _NOT_OBJECTS or norm(wrote) in _NOT_OBJECTS or _plain(wrote) in _plain(quoted):
+            continue
+        stems = _stems(name) | _stems(wrote)
+        if not stems or stems & query_stems or _plain(name) in in_query or _reported(limitations, wrote):
+            continue
+        notes.append(f"the user wrote '{wrote}' ('{name}', an object SPOT knows), which is not in the query. "
+                     "If the user asked for it, add it as an entity with its relation (contains for an "
+                     "object that another one has or contains), or as the object type next to a brand.")
+    return notes
+
+
+def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
+    """Everything above, for a query that a turn built from `message`."""
+    if not query.get("entities"):
+        return []
+    return [*lost_lengths(message, query, limitations), *lost_counts(message, query, limitations),
+            *lost_objects(message, query, limitations)]

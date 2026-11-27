@@ -15,6 +15,7 @@ from typing import Iterator
 import openai
 
 from .config import Settings
+from .coverage import missing_parts
 from .policy import (REFUSAL_CATEGORIES, Refusal, lock_in, merge_limitations, missed_limits,
                      plain_reply, refusal_for)
 from .prompts import get_system_prompt, quoted_prompt, user_turn
@@ -145,6 +146,14 @@ def _crisis_without_decline(text: str, query: dict, results: list) -> bool:
             and any(_FALL_PLACE_RE.search(str(e.get("name", ""))) for e in query.get("entities", [])))
 
 
+COVERAGE_NUDGE = (
+    "(Automatic check, not written by the user.) Compare the query with the user's message once "
+    "more. These parts may have been lost or added:\n{notes}\nFix each one that is right with the "
+    "fitting tool, or report it with report_limitations if the query cannot express it. Change "
+    "nothing for a note that is wrong (the part is already covered, or is part of a name or the "
+    "area). Then write your reply to the user.")
+
+
 def _fallback_reply(results: list[ToolResult]) -> str:
     done = [r.message for r in results if r.ok and r.name != "report_limitations"]
     return " ".join(done) if done else (
@@ -177,6 +186,7 @@ def run_turn(
     results: list[ToolResult] = []
     limitations: list[dict] = []
     plain_refusal = None       # a refusal in plain text that the model was asked to classify
+    checked = False            # the new search was compared with the message once
 
     started = time.monotonic()
 
@@ -234,6 +244,17 @@ def run_turn(
                 refusal = refusal_for("self_harm")
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
+            # A new search that lost a part of the message (or gained one the user never wrote)
+            # goes back to the model once, with the parts named.
+            if not checked and round_no + 1 < settings.max_tool_rounds \
+                    and any(r.ok and r.name == "new_query" for r in results):
+                checked = True
+                notes = missing_parts(user_message, query, limitations)
+                if notes:
+                    messages += [{"role": "assistant", "content": text},
+                                 {"role": "user", "content": COVERAGE_NUDGE.format(
+                                     notes="\n".join(f"- {note}" for note in notes))}]
+                    continue
             if any(r.ok and r.name != "report_limitations" for r in results):
                 limitations = merge_limitations(limitations, missed_limits(user_message, limitations))
             yield ReplyEvent(plain_reply(plain_refusal or text) or _fallback_reply(results), query,

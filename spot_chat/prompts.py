@@ -133,7 +133,9 @@ shop", "a 现代 car dealer"): it is never left out and never the area. For "sta
 copy only the given letters as the value, without wildcards.
 - Numbers: "=" for exact, ">" for more than / at least / higher than, "<" for less than / at \
 most / not higher than. Heights and lengths keep their unit ("20 m"); floors, levels and lanes \
-are plain numbers ("3").
+are plain numbers ("3"). A range is two conditions on the same \
+property: "between 15 and 25 m high" -> height ">" "15 m" and height "<" "25 m". Every number \
+the user gives (a height, a distance, a number of floors) ends up in the query or is reported.
 - Colours: use SPOT's colour names (e.g. red, dark red, burgundy, light blue, navy, beige, \
 cream, dark gray) and keep the user's shade ("pale green" stays "pale green"). If a colour is not in SPOT's list, the tool suggests the closest listed \
 colours; use the one that fits best.
