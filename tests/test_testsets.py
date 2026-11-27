@@ -38,7 +38,7 @@ CASES = [case for path in set_files() for case in load_file(path)[2]]
 
 
 def test_all_test_sets_load_with_unique_ids():
-    assert {load_file(path)[0] for path in set_files()} == {"A", "B", "C", "D"}
+    assert {load_file(path)[0] for path in set_files()} == {"A", "B", "C", "D", "R"}
     ids = [case.id for case in CASES]
     assert len(ids) == len(set(ids)) and len(ids) > 150
 
