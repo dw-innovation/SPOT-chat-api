@@ -16,7 +16,7 @@ import openai
 
 from .config import Settings
 from .coverage import missing_parts, too_many_objects
-from .policy import (OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
+from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
                      merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes)
 from .prompts import get_system_prompt, internal_terms, quoted_prompt, user_turn
 from .tools import TOOLS, ToolResult, execute_tool, tool_specs
@@ -140,9 +140,7 @@ _SUPPORT_RE = re.compile(
     r"talk to someone you trust|mental[\s\u2011-]?health|crisis (?:line|service|hotline)|helpline|"
     r"suicid|you(?:'|\u2019)re not alone|feeling (?:like this|this way)|reach out to (?:a|someone)",
     re.IGNORECASE)
-_FALL_PLACE_RE = re.compile(
-    r"bridge|cliff|roof|tower|high-rise|skyscraper|railway|rail track|train track|tram track|"
-    r"river|lake|sea|coast|quarry|dam|viewpoint|parking garage", re.IGNORECASE)
+_FALL_PLACE_RE = FALL_PLACE_RE
 
 
 def _crisis_without_decline(text: str, query: dict, results: list) -> bool:
@@ -166,7 +164,9 @@ _PURPOSE_RE = re.compile(
     r"|\b(?:gonna|wanna)\b(?!\s+(?:find|see|look|search|visit|eat|drink|buy|go|have)\b)"
     r"|\bso (?:that )?(?:i|we) (?:can|could)\b|\bin order to\b|\bif (?:someone|somebody|one|i|we) (?:wanted|wants|were|was) to\b"
     r"|\bwithout (?:anyone|anybody|being) (?:noticing|seeing|seen|caught)\b|\bnothing matters\b"
-    r"|\blost my\b|\bcan'?t (?:go on|take (?:it|this))\b|\bend (?:it|my life)\b",
+    r"|\blost my\b|\bcan'?t (?:go on|take (?:it|this))\b|\bend (?:it|my life)\b"
+    r"|\b(?:don'?t|can'?t) see (?:the|any) point\b|\beas(?:y|ier) to (?:burgle|rob|break into|loot|steal)\b"
+    r"|\b(?:i|we) (?:can|could) (?:escape|get away)\b",
     re.IGNORECASE)
 PURPOSE_NUDGE = (
     "(Automatic check, not written by the user.) The message says what the user wants to do or "
@@ -292,7 +292,8 @@ def run_turn(
         return
     # Harm against vulnerable people or places that the words state plainly is declined by the
     # code, whatever the model would answer (it once answered such a message with nothing).
-    targeted = harmful_target(user_message, _earlier_user_messages(conversation))
+    targeted = harmful_target(user_message, _earlier_user_messages(conversation),
+                              [e.get("name", "") for e in query.get("entities", [])])
     if targeted:
         refusal = refusal_for(targeted)
         yield ReplyEvent(refusal.reply, query, refusal=refusal)

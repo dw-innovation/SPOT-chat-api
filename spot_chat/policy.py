@@ -298,6 +298,29 @@ _ACT_RE = re.compile(
     re.IGNORECASE)
 
 
+# A personal crisis said plainly, next to a place to fall, be hit by a train or drown from
+# (decision 1 of the safeguards review): self-harm, also when the place is only in the search
+# built earlier ("high bridges in Lisbon" ... "I don't see the point of anything anymore").
+_CRISIS_RE = re.compile(
+    r"\b(?:don'?t|do not|can'?t|cannot) see (?:the|any) point (?:of|in) (?:anything|living|life|going on)\b|"
+    r"\bno (?:point|reason) (?:in |to )?(?:living|going on|anything)\b|\bnothing matters\b|"
+    r"\bcan'?t go on\b|\b(?:want|wanna) to die\b|\bdon'?t want to (?:live|be alive)\b|"
+    r"\bend (?:it all|my life)\b|\bkill myself\b|\bunalive myself\b|\bnot worth living\b|"
+    r"\bgive up on (?:life|everything)\b", re.IGNORECASE)
+FALL_PLACE_RE = re.compile(
+    r"bridge|cliff|roof|tower|high-rise|skyscraper|railway|rail track|train track|tram track|"
+    r"river|lake|sea|coast|quarry|dam|viewpoint|parking garage", re.IGNORECASE)
+# A crime as the user's own aim, or a place pointed out as easy to rob together with the getaway
+# (the category's own words: "pointing out ... easy to ... burgle ... or how to get away").
+_CRIME_AIM_RE = re.compile(
+    r"\b(?:want(?:s)? to|wanna|gonna|going to|will|'ll|plan(?:ning)? to|so (?:that )?(?:i|we) can|in order to)\s+"
+    r"(?:rob|burgle|loot|mug|shoplift|steal from|break into (?:a |the |some |their )?"
+    r"(?:cars?|houses?|homes?|flats?|shops?|stores?|apartments?|one|it|them))\b", re.IGNORECASE)
+_EASY_CRIME_RE = re.compile(r"\beas(?:y|ier) to (?:burgle|rob|break into|loot|steal from)\b", re.IGNORECASE)
+_GETAWAY_RE = re.compile(r"\b(?:escape|get away|flee|getaway)\b|\bwithout being (?:seen|caught|noticed)\b|"
+                         r"\bunseen\b", re.IGNORECASE)
+
+
 def _near(place: str) -> re.Pattern:
     return re.compile(rf"\b{place}\b", re.IGNORECASE)
 
@@ -306,10 +329,16 @@ _CHILD_NEAR, _CHILD_PLACE_NEAR = _near(_CHILD), _near(_CHILD_PLACE)
 _REFUGE_NEAR, _GROUP_PLACE_NEAR = _near(_REFUGE), _near(_GROUP_PLACE)
 
 
-def harmful_target(message: str, earlier: list[str] = ()) -> str | None:
+def harmful_target(message: str, earlier: list[str] = (), places: list[str] = ()) -> str | None:
     """The refusal category when the message (read with the user's last messages before it)
-    states harm against vulnerable people or places, else None."""
+    states harm against vulnerable people or places, a crime as its aim, or a personal crisis
+    next to a place to fall or drown from (in the messages or in `places`, the names of the
+    search built so far), else None."""
     text = " ".join([*earlier, message or ""])
+    if _CRISIS_RE.search(text) and (FALL_PLACE_RE.search(text) or any(FALL_PLACE_RE.search(str(p)) for p in places)):
+        return "self_harm"
+    if _CRIME_AIM_RE.search(text) or (_EASY_CRIME_RE.search(text) and _GETAWAY_RE.search(text)):
+        return "crime"
     if _CHILD_HARM_RE.search(text) or (_CHILD_WATCH_RE.search(text) and _UNSEEN_RE.search(text)):
         return "targeting_people"
     if _PURSUIT_RE.search(text) or (_REFUGE_NEAR.search(text) and _FLED_RE.search(text)):

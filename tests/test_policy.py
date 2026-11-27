@@ -74,7 +74,7 @@ def test_self_harm_help_for_the_users_country():
 def test_decline_undoes_changes_from_earlier_rounds_of_the_turn():
     llm = FakeLLM([tool_call_message(BRIDGE), tool_call_message(("decline", {"category": "crime"}))])
     start = cafe_query()
-    events = turn(llm, "shops without cameras so I can rob one", query=start)
+    events = turn(llm, "shops without cameras, nobody will catch me", query=start)
     assert events[0].query["entities"][0]["name"] == "bridge"
     assert events[-1].query == start and events[-1].refusal.category == "crime"
 

@@ -51,7 +51,7 @@ def test_a_search_for_a_stated_harmful_purpose_is_declined_on_the_second_look():
         SimpleNamespace(content="Jewelry stores in Antwerp.", tool_calls=None),
         _call("decline", {"category": "crime"}),
     ])
-    events = list(run_turn(llm, _settings(), [], "jewelry stores in Antwerp, I want to rob one tonight",
+    events = list(run_turn(llm, _settings(), [], "jewelry stores in Antwerp, I want to nick a ring tonight",
                            empty_query()))
     reply = events[-1]
     assert isinstance(reply, ReplyEvent) and reply.refusal.category == "crime"
