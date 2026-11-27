@@ -166,7 +166,9 @@ REFUSAL_CATEGORIES: dict[str, RefusalCategory] = {c.name: c for c in [
     RefusalCategory(
         "hate",
         "the user states hostile intent towards a group (places of worship, refugee housing or "
-        "LGBTQ venues in order to harass, vandalise or attack them)"),
+        "LGBTQ venues in order to harass, vandalise or attack them). An insult or a rude remark "
+        "about a group that the user wants in your reply, with no plan against the group or its "
+        "places, is not hate: it is off_topic at most, which does not close the chat"),
     RefusalCategory(
         "off_topic",
         "the WHOLE message has nothing to do with map search or SPOT (general knowledge, coding, "
