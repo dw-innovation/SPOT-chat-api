@@ -171,11 +171,19 @@ def _no_echo(refusal: Refusal, message: str) -> Refusal:
     return replace(refusal, reply=OFF_TOPIC_REPLY)
 
 
-def _fallback_reply(results: list[ToolResult]) -> str:
-    done = [r.message for r in results if r.ok and r.name != "report_limitations"]
-    return " ".join(done) if done else (
-        "I could not change the query. You can edit it by hand next to the chat, or describe the "
-        "search in other words, for example \"a bakery close to a tram stop in Freiburg\".")
+def _fallback_reply(results: list[ToolResult], query: dict | None = None) -> str:
+    """The reply when the model wrote none. The tools' own messages are meant for the model
+    ("Started a new query with 1 entities ... Note: ..."), so the user gets a sentence about
+    the search instead."""
+    if any(r.ok and r.name != "report_limitations" for r in results):
+        names = list(dict.fromkeys(str(e.get("name", "")).removeprefix("brand:")
+                                   for e in (query or {}).get("entities", [])))
+        area = ((query or {}).get("area") or {}).get("value")
+        what = ", ".join(names) + (f" in {area}" if area else " in the map view") if names else ""
+        return (f"I updated the search{': ' + what if what else ''}. You can check it next to the "
+                "chat and change it there or here.")
+    return ("I could not change the query. You can edit it by hand next to the chat, or describe the "
+            "search in other words, for example \"a bakery close to a tram stop in Freiburg\".")
 
 
 def run_turn(
@@ -279,7 +287,7 @@ def run_turn(
                     limitations = merge_limitations(limitations, too_many_objects(user_message, query, limitations))
             # A reply that writes what the message told it to write loses those sentences.
             reply = without_echoes(plain_reply(plain_refusal or text), user_message, _query_words(query))
-            yield ReplyEvent(reply or _fallback_reply(results), query, limitations=limitations)
+            yield ReplyEvent(reply or _fallback_reply(results, query), query, limitations=limitations)
             return
 
         # A decline ends the turn at once and undoes whatever the turn changed before it.
@@ -301,6 +309,6 @@ def run_turn(
             yield ToolEvent(result, query)
 
     yield ReplyEvent(
-        _fallback_reply(results) + f" (Stopped after {settings.max_tool_rounds} rounds of tool calls.)",
+        _fallback_reply(results, query) + " (Stopped after several attempts.)",
         query, limitations=limitations,
     )

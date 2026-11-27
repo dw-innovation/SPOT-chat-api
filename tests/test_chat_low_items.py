@@ -1,0 +1,37 @@
+"""Small chat items found in session 15 of the Lodestar plan (the chat's low items)."""
+
+from __future__ import annotations
+
+import copy
+import json
+from types import SimpleNamespace
+
+from spot_chat.agent import run_turn
+from spot_chat.config import Settings
+from spot_chat.query import empty_query
+
+
+class FakeLLM:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    def create(self, **kwargs):
+        return SimpleNamespace(choices=[SimpleNamespace(message=self.responses.pop(0))])
+
+
+def _call(name, args):
+    return SimpleNamespace(content=None, tool_calls=[
+        SimpleNamespace(id="call_0", function=SimpleNamespace(name=name, arguments=json.dumps(args)))])
+
+
+def test_low1_a_turn_without_text_gets_a_sentence_for_the_user_not_the_tool_notes():
+    llm = FakeLLM([
+        _call("new_query", {"area": {"type": "area", "value": "Graz"}, "relations": [],
+                            "entities": [{"id": 0, "name": "flower shop", "type": "cluster", "minPoints": 3}]}),
+        SimpleNamespace(content="", tool_calls=None),
+    ])
+    reply = list(run_turn(llm, Settings(api_key="x", base_url=None, model="fake"), [], "3 flower shops in Graz",
+                          empty_query()))[-1]
+    assert reply.text.startswith("I updated the search: flower shop in Graz.")
+    assert "maxDistance" not in reply.text and "entities" not in reply.text and "Note" not in reply.text
