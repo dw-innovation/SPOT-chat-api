@@ -35,7 +35,7 @@ from spot_chat.config import load_settings, make_client
 from spot_chat.descriptors import get_descriptors
 from spot_chat import service_auth
 from spot_chat.guard import classify
-from spot_chat.policy import for_country, lock_in
+from spot_chat.policy import REFUSAL_CATEGORIES, for_country, lock_in, refusal_for
 from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
 
@@ -54,6 +54,17 @@ CHAT_OFF = "The chat assistant is switched off for the moment. You can still bui
 # response, and its verdict is only compared with the chat model's in the log.
 GUARD_MODEL = os.getenv("SPOT_GUARD_MODEL", "").strip()
 guard_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard") if GUARD_MODEL else None
+# SG-M3 (decision 4, open): "block" lets the guard decline a turn the chat model answered, before
+# the response is sent (one more model call per turn, and the wait for it); "log" (the default)
+# only logs its verdict, as before. A guard that fails or times out never blocks (fail open,
+# logged as guard outcome=error).
+GUARD_MODE = os.getenv("SPOT_GUARD_MODE", "log").strip().lower()
+if GUARD_MODE not in ("log", "block"):
+    raise RuntimeError(f"SPOT_GUARD_MODE must be 'log' or 'block', not '{GUARD_MODE}'")
+GUARD_TIMEOUT = float(os.getenv("SPOT_GUARD_TIMEOUT", "10"))
+# The categories a blocking guard may decline with: a harmful purpose or self-harm, never
+# off_topic (a question the chat answered is no harm).
+GUARD_BLOCKS = {name for name, entry in REFUSAL_CATEGORIES.items() if entry.locks}
 # Signs the assistant turns in the history, so a client cannot invent them or remove a lock
 # marker from one. Without its own secret the key is derived from SPOT_API_KEY; with neither,
 # histories are not signed.
@@ -365,6 +376,7 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     started = time.monotonic()
 
     query = read_query(request.query, request.query_yaml)
+    incoming = query
     before = to_export(query)
     conversation = [m.model_dump() for m in request.history]
     reply, tool_calls, refusal, limitations = "", [], None, []
@@ -386,13 +398,26 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
             log.error("chat outcome=%s detail=%r", "timeout" if event.timed_out else "llm_error", event.detail)
             raise HTTPException(status_code=504 if event.timed_out else 502, detail=event.text)
 
+    if GUARD_MODEL and GUARD_MODE == "block" and not lock_in(conversation) and \
+            (refusal is None or refusal.category not in GUARD_BLOCKS):
+        guard = classify(client, GUARD_MODEL, conversation, request.message, query,
+                         timeout=GUARD_TIMEOUT)
+        chat_outcome = refusal.category if refusal else "ok"
+        log.info("guard outcome=%s chat=%s agree=%s mode=block",
+                 "ok" if guard == "none" else guard, chat_outcome,
+                 ("ok" if guard == "none" else guard) == chat_outcome)
+        if guard in GUARD_BLOCKS:
+            # Declined as the guard says: the query stays as it came, the reply is the fixed one.
+            refusal = for_country(refusal_for(guard), request.country)
+            reply, query, tool_calls, limitations = refusal.reply, incoming, [], []
+
     # Counts and categories only: what users write is not logged.
     log.info("chat outcome=%s locked=%s limitations=%s tools=%d history=%d chars=%d seconds=%.1f",
              refusal.category if refusal else "ok", bool(refusal and refusal.locked),
              ",".join(item["category"] for item in limitations) or "-", len(tool_calls),
              len(request.history), len(request.message), time.monotonic() - started)
 
-    if guard_pool and not lock_in(conversation):
+    if guard_pool and GUARD_MODE == "log" and not lock_in(conversation):
         guard_pool.submit(run_guard, conversation, request.message, query,
                           refusal.category if refusal else "ok")
 

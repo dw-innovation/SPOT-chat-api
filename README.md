@@ -137,6 +137,7 @@ Copy `.env.example` to `.env` and fill it in.
 | `SPOT_HISTORY_SECRET` | Key for signing the assistant turns in `history`. Unset: derived from `SPOT_API_KEY`; with neither, histories are not signed. |
 | `SPOT_CHAT_ENABLED` | `false` switches `/chat` off (503); the kill switch. Default `true`. |
 | `SPOT_GUARD_MODEL` | A second model that checks every turn after the response and logs whether it agrees. Log-only; off when unset. |
+| `SPOT_GUARD_MODE` | `log` (default): the guard only logs. `block` (SG-M3, decision 4 still open): the guard reads the turn before the response and declines it with its category (violence, targeting people, crime, hate, self-harm; never off-topic) when the chat model answered; a guard that fails or takes longer than `SPOT_GUARD_TIMEOUT` (default 10 s) never blocks. Any other value stops the start. |
 
 Requests are capped (message 2,000 characters, 200 history messages, 256 kB), `history` takes
 only `user` and `assistant` turns, and `model` must be one of `LLM_MODELS`. See "Going public"
