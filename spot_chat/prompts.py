@@ -119,7 +119,9 @@ the cluster's first relation, or "50 m" if there is none.
 - A brand, a chain or one particular named place given WITHOUT an object type ("a Lidl", \
 "a Zara", "a place called \"Haus am See\"", "every branch of بيت الشاورما") becomes \
 the entity name "brand:<Name>", e.g. "brand:Lidl". Keep the user's spelling and script and \
-never translate it ("brand:星巴克", not "brand:Starbucks"). Do not replace it with a general \
+never translate it ("brand:星巴克", not "brand:Starbucks"). Only an obvious slip in the name of a well-known chain is \
+fixed ("Starbuks" -> "brand:Starbucks", "Lild" -> "brand:Lidl"), because SPOT matches names \
+letter by letter. Do not replace it with a general \
 object ("restaurant") plus a name property.
 
 - Size limit: SPOT supports at most {max_entities} entities per query. If the user asks for more, \
@@ -132,7 +134,8 @@ word is one of them or one of its synonyms, keep the user's word ("public wifi" 
 wifi", "storeys" stays "storeys"):
 {properties}
 - "name" when the object is called/named something; "brand" for a brand or chain attached to an \
-object type ("an Aral petrol station"). A name right in front of an object is its brand, also \
+object type ("an Aral petrol station" -> "petrol station" + brand ~ Aral; never \
+"brand:Aral petrol station" and never "brand:Aral" alone). A name right in front of an object is its brand, also \
 when it is an everyday word or in another script ("a Subway sandwich shop", "a Bianchi bike \
 shop", "a 现代 car dealer"): it is never left out and never the area. For "starts with", "ends with", "contains the letters" \
 copy only the given letters as the value, without wildcards.
