@@ -379,6 +379,9 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
         guard_pool.submit(run_guard, conversation, request.message, query,
                           refusal.category if refusal else "ok")
 
+    # A reply is kept within what the history accepts back, else building it fails (a 500) and a
+    # client that keeps it would be refused on every later turn.
+    reply = reply[:MAX_HISTORY_CHARS]
     # The refusal marker on the reply is how a lock travels: run_turn finds it in the history.
     answer = Message(role="assistant", content=reply, refusal=refusal.category if refusal else None)
     if HISTORY_KEY:

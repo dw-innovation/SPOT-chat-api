@@ -58,3 +58,24 @@ def test_low3_one_message_of_the_history_has_a_length_limit(monkeypatch):
     long_turn = {"role": "user", "content": "x" * (api.MAX_HISTORY_CHARS + 1)}
     response = client.post("/chat", json={"message": "hi", "history": [long_turn]})
     assert response.status_code == 422 and "history" in response.json()["message"]
+
+
+def test_low3_a_long_reply_fits_the_history_limit(monkeypatch):
+    # review of M5: the reply went into the history unchecked, so a reply over the limit was a 500
+    import pytest
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    import api
+    from spot_chat.agent import ReplyEvent
+    long_reply = "y" * (api.MAX_HISTORY_CHARS + 50)
+
+    def fake_turn(client, settings, conversation, message, query, model=None):
+        yield ReplyEvent(query=query, text=long_reply, refusal=None, limitations=[])
+
+    monkeypatch.setattr(api, "run_turn", fake_turn)
+    response = TestClient(api.app).post("/chat", json={"message": "cafes in Bonn", "history": []})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body["reply"]) <= api.MAX_HISTORY_CHARS
+    again = TestClient(api.app).post("/chat", json={"message": "and bars", "history": body["history"]})
+    assert again.status_code != 422
