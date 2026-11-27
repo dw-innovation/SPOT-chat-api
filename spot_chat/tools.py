@@ -591,6 +591,9 @@ def execute_tool(query: dict, name: str, raw_arguments, message: str | None = No
             f"{painted} is a vehicle, and the colour of a vehicle is not map data. Leave the colour "
             "out (search where it runs, e.g. tram tracks or a tram stop) and call "
             "report_limitations with unsupported_attribute for the colour."))
+    unknown = unknown_properties(query, working)
+    if unknown:
+        return query, ToolResult(name, arguments, False, unknown)
     if not isinstance(outcome, Outcome):
         outcome = Outcome(outcome)
     if message:
@@ -610,6 +613,30 @@ def vehicle_colours(query: dict) -> str | None:
         if _VEHICLE_RE.match(str(entity.get("name", "")).strip()) and any(
                 str(p.get("name", "")).lower() in ("colour", "color") for p in entity.get("properties", [])):
             return str(entity["name"])
+    return None
+
+
+def unknown_properties(before: dict, after: dict) -> str | None:
+    """Why a call is refused: it adds a property that is not in SPOT's property table. The
+    frontend looks every property name up in SPOT's tag search, which answers such a name with
+    the nearest object or nothing, so the search would filter by the wrong tags or fail after
+    the chat has answered (RM pkg5). Properties that were already there are left alone."""
+    descriptors = get_descriptors()
+    if descriptors is None:
+        return None
+    old = {(e["id"], p["name"].lower()) for e in before.get("entities", []) for p in e.get("properties", [])}
+    for entity in after.get("entities", []):
+        for prop in entity.get("properties", []):
+            name = prop["name"]
+            if (entity["id"], name.lower()) in old or descriptors.property(name) is not None:
+                continue
+            close = descriptors.suggest_properties(name)
+            hint = (f" SPOT's closest properties: {', '.join(close)}; use one of them if it means the same "
+                    "thing." if close else "")
+            obj = (f" '{name}' is an object SPOT knows: add it as an entity with a contains or distance "
+                   "relation." if descriptors.knows_entity(name) else "")
+            return (f"'{name}' (entity {entity['id']}) is not a property SPOT can search.{hint}{obj} "
+                    "Otherwise leave it out and report it with report_limitations (unsupported_attribute).")
     return None
 
 

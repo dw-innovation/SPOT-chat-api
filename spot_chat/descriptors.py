@@ -239,6 +239,9 @@ class Descriptors:
                 spec = _property_spec(bundle, names, row[column["tags"]])
                 for name in names:
                     properties.setdefault(norm(name), spec)
+                for name in names:            # "(building) colour" is also "building colour"
+                    if "(" in name:
+                        properties.setdefault(norm(re.sub(r"[()]", "", name)), spec)
         workbook.close()
 
         colours, colour_display = {}, {}

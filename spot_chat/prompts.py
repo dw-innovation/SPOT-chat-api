@@ -147,8 +147,9 @@ the user gives (a height, a distance, a number of floors) ends up in the query o
 - Colours: use SPOT's colour names (e.g. red, dark red, burgundy, light blue, navy, beige, \
 cream, dark gray) and keep the user's shade ("pale green" stays "pale green"). If a colour is not in SPOT's list, the tool suggests the closest listed \
 colours; use the one that fits best.
-- A detail that matches no property may still be added in the user's words; the tool will \
-point out close SPOT properties.
+- A detail that is none of SPOT's properties cannot be searched, and the tools refuse it: \
+use the closest SPOT property the tool names if it means the same thing, make an object an \
+entity of its own, otherwise leave the detail out and report it (unsupported_attribute).
 - If the user gives more than {max_properties} details for one object, keep the {max_properties} \
 most important ones and tell the user which you left out.
 
