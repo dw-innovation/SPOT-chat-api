@@ -458,9 +458,15 @@ benchmark from `kid2-spot-datageneration`, both with their history). One command
 ```bash
 ./bench quick      # starts the local stack, the quick set on both paths, a one-page summary
 ./bench full       # dev, held-out and dialogues (3 runs), the official benchmark (3 runs, both paths)
-./bench offline    # no LLM hub: the tests of every layer and the contract copies
+./bench offline --stack   # no LLM hub: every layer's tests, the contract copies, layers 1, 2 and 4, and
+                          # every fixed bug's regression case (the chat's own: tests/ here, by ID)
+./bench cases --bug RM-hand.17 --units    # one bug's cases
 ./bench compare <run> <run>
 ```
+
+The workflow `.github/workflows/bench.yml` runs `./bench offline --repo Spot-Chatbot` (the chat's
+fixes and the chat API's checks) once `kid2-spot-benchmark` is on GitHub; until then it only says
+that it waits.
 
 The local stack (PostGIS with Köln and North Macedonia, `osm_full` with all tags by default, the
 tag search, the query API, the central NLP and this chat API, each built from its `lodestar`
