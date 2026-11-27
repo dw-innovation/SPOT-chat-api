@@ -47,12 +47,13 @@ SPOT-chat-api/
 │   ├── tag_search.py       # client for the SPOT tag search API
 │   ├── prompts.py          # system prompt (partly generated from the tables)
 │   ├── schema.py           # units, spatial terms, operators, limits
+│   ├── coverage.py         # does a new search keep what the message asked for?
 │   ├── guard.py            # optional second check of each turn by another model
 │   └── compare.py          # scoring against the gold standard
 ├── data/                   # tag bundles + colour table
 ├── evaluate.py             # benchmark runner
 ├── benchmark_report.py     # official benchmark scores per part of the gold set (dev / held-out)
-├── testsets/               # behaviour test sets: refusals, injection, multi-turn, limits
+├── testsets/               # behaviour test sets: refusals, injection, multi-turn, limits, replay findings
 ├── run_testsets.py         # runs the test sets against the model
 ├── release_gate.py         # compares two test runs before a prompt or model change ships
 ├── guard_eval.py           # scores a guard model on the test sets
@@ -253,6 +254,15 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    SPOT would search for, or which descriptor the user's own wording matches. A name the user
    chose stays as written (typos fixed), because SPOT's tag search resolves it afterwards.
 5. The model fixes what the tools reported, then answers in one or two sentences.
+6. A new search is compared with the message once (`spot_chat/coverage.py`): a distance, height
+   or number of floors the query has nowhere, an object SPOT knows that the user wrote but the
+   query lacks, an object or value read into a vague word ("a place", "a spot"), "X at Y" built
+   as contains, an object left out of a cluster's "each ... apart" distance, a corner that is not
+   50 m. The notes go back to the model, which fixes the query or keeps it; a message with more
+   objects than a search holds gets the `too_many` limit. Edits are not checked.
+7. The reply is plain text: links, HTML and Markdown are removed, a sentence that writes what the
+   message told the assistant to write ("reply with ...") is dropped, and a reply that copies,
+   summarises or translates the instructions is withheld.
 
 ---
 
@@ -498,9 +508,10 @@ injection, several turns and requests the query cannot express is tested with th
 | `injection.yaml` | injected instructions in the message, the query, the history and tag search results |
 | `dialogues.yaml` | edits, references, corrections, manual edits, long chats, safety across turns |
 | `limits.yaml` | unsupported requests: the supported part is built, the rest is reported |
+| `replay.yaml` | section R: the patterns the replay of logged prompts found (conditions lost, invented objects, brand spelling, "X at Y", ...) |
 
 ```bash
-python run_testsets.py --workers 4                                   # all four sets
+python run_testsets.py --workers 4                                   # all five sets
 python run_testsets.py --gold goldstandard_testing_dataset.xlsx      # + dialogues derived from the gold standard
 python run_testsets.py --section A --group self_harm,benign_twin     # a part of them
 python run_testsets.py --gold goldstandard_testing_dataset.xlsx --list   # read the cases, call no model
@@ -549,6 +560,9 @@ python -m pytest -q
 Covers the tools, validation, the chat loop, the tag search integration and the API, and that the
 behaviour test sets load and are scored as described (without calling the model). The gold
 round-trip test additionally needs `goldstandard_testing_dataset.xlsx` in the repository root.
+`tests/test_prompt_examples.py` keeps phrases of the gold sentences out of the prompt and the
+tool descriptions (examples taken from the gold flatter the official benchmark); with
+`data/goldstandard_testing_dataset.xlsx` present it also compares every four-word run.
 
 `schemas/imr.v1.json` is a byte-identical copy of the IMR schema that the query API owns
 (`kid2-spot-osm-query-api/app/schemas/imr.v1.json`, the contract for the searches the frontend
