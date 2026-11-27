@@ -494,6 +494,15 @@ benchmarking.run_hub_predictions` (see that repository's README). Score both wit
 `python -m benchmarking.evaluate_results` from the worktree and compare with
 `benchmark_report.py` here.
 
+The analytics dashboard has a `lodestar` worktree too (`../lodestar/kid2-spot-analytics`, `pnpm
+test`), where the XLSX export works again for periods from 16 September 2026 (outlines and other
+long values in their own sheets). What the pipeline logs: the NLP API one record per request in
+`nlpRequests`, refusals included, with the caller's request id; the frontend one record per
+sentence on either path in `requests` (`REQUEST_LOG`, without the prompt's text by default) and
+its error records with the area as a box; `python app/log_check.py` in the NLP worktree exits
+with 1 on a day without records. Retention is a setting per collection (`NLP_RECORD_TTL_DAYS`,
+`ERROR_RECORD_TTL_DAYS`, `SESSION_TTL_DAYS`, `REQUEST_LOG_TTL_DAYS`), unset = kept.
+
 ---
 
 ## 🛡️ Behaviour test sets
