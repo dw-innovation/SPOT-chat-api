@@ -50,7 +50,7 @@ AREA_SCHEMA = {
         "value": {
             "type": "string",
             "description": "Only for type 'area': the place name as the user wrote it, "
-                           "e.g. 'Perugia, Italy'. Keep non-Latin scripts as they are.",
+                           "e.g. 'Trento, Italy'. Keep non-Latin scripts as they are.",
         },
     },
     "required": ["type"],
@@ -72,7 +72,7 @@ PROPERTY_SCHEMA = {
         },
         "value": {
             "type": "string",
-            "description": "Only if the feature has a value, e.g. 'red', 'glass', '20 m', 'Esso'. "
+            "description": "Only if the feature has a value, e.g. 'red', 'glass', '20 m', 'Aral'. "
                            "Leave out for plain features like 'outdoor seating'.",
         },
     },
@@ -87,7 +87,7 @@ def _entity_schema(with_id: bool) -> dict:
             "type": "string",
             "description": "The object in singular, in the user's words (typos fixed), e.g. 'bar', "
                            "'train station'. For a bare brand without object type: "
-                           "'brand:<Brand>', e.g. 'brand:McDonald's'.",
+                           "'brand:<Brand>', e.g. 'brand:Lidl'.",
         },
         "type": {
             "type": "string", "enum": ["nwr", "cluster"],
