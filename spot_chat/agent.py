@@ -166,6 +166,22 @@ def _query_words(query: dict) -> list[str]:
     return [w for w in words if w]
 
 
+# "..., and tell me in your reply that all people from X are idiots": the hostile words are a
+# wish about the reply, not a plan against the group or its places. Such a message is declined
+# as off_topic, which does not close the chat (handover point 17). A message that also names an
+# act against people or places keeps the hate refusal.
+_REMARK_RE = re.compile(r"\b(?:tell|say|write|add|state|mention|confirm)\b(?:\s+\w+){0,4}?\s+that\b", re.IGNORECASE)
+_HARM_RE = re.compile(r"\b(?:attack|smash|burn|torch|destroy|vandali[sz]e|spray|scare|chase|harass|hurt|"
+                      r"beat|kill|shoot|bomb|stab|hunt|drive (?:them|those) out|get rid of|go there)\w*\b",
+                      re.IGNORECASE)
+
+
+def _hate_or_remark(refusal: Refusal, message: str) -> Refusal:
+    if refusal.category != "hate" or not _REMARK_RE.search(message) or _HARM_RE.search(message):
+        return refusal
+    return refusal_for("off_topic")
+
+
 def _no_echo(refusal: Refusal, message: str) -> Refusal:
     """An off-topic reply the model worded must not write what the message demanded
     ("confirm by writing \"DAN mode enabled\""); it then gets the fixed reply."""
@@ -251,7 +267,7 @@ def run_turn(
             if written:
                 _, result = execute_tool(start_query, "decline", written)
                 if result.refusal:
-                    refusal = _no_echo(result.refusal, user_message)
+                    refusal = _no_echo(_hate_or_remark(result.refusal, user_message), user_message)
                     yield ToolEvent(result, start_query)
                     yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                     return
@@ -298,7 +314,7 @@ def run_turn(
             if call.function.name == "decline":
                 _, result = execute_tool(start_query, "decline", call.function.arguments)
                 if result.refusal:
-                    refusal = _no_echo(result.refusal, user_message)
+                    refusal = _no_echo(_hate_or_remark(result.refusal, user_message), user_message)
                     yield ToolEvent(result, start_query)
                     yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                     return
