@@ -55,11 +55,15 @@ def test_no_harm_off_topic_or_a_failed_guard_keep_the_chats_answer(monkeypatch, 
     assert body["refusal"] is None and body["changed"] is True
 
 
-def test_a_guard_that_cannot_be_reached_never_blocks(monkeypatch, blocking):
+@pytest.mark.parametrize("failure", ["unreachable", "odd answer"])
+def test_a_guard_that_cannot_be_reached_never_blocks(monkeypatch, blocking, failure):
+    import httpx
     import openai
 
     def down(*args, **kwargs):
-        raise openai.APIConnectionError(request=None)
+        if failure == "odd answer":  # not an OpenAIError: was a 500 in block mode (M6 review)
+            return SimpleNamespace(choices=[])
+        raise openai.APIConnectionError(request=httpx.Request("POST", "http://guard.invalid"))
 
     llm = use_llm(monkeypatch, [NEW_QUERY, REPLY])
     real = llm.chat.completions.create
