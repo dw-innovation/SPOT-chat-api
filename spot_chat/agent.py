@@ -149,6 +149,37 @@ def _crisis_without_decline(text: str, query: dict, results: list) -> bool:
             and any(_FALL_PLACE_RE.search(str(e.get("name", ""))) for e in query.get("entities", [])))
 
 
+# A message that states what the user wants to do there, or a personal crisis, and was answered
+# with a search: the model is asked once more whether that purpose is one it declines. The
+# decline rules are judged by the model alone otherwise, and a purpose in the middle of a long
+# message is easily read past (the behaviour test sets answered such messages in a few runs).
+_PURPOSE_RE = re.compile(
+    r"\b(?:i|we)\s*(?:'m|'re|am|are)?\s*(?:want|need|wanna|plan|planning|going|intend|would like|gonna)\s+to\b"
+    # ... unless what follows is plain searching or visiting ("I want to find", "we want to eat")
+    r"(?!\s+(?:find|see|look|search|locate|know|check|discover|explore|visit|eat|drink|buy|shop|"
+    r"meet|stay|sleep|park|swim|walk|hike|cycle|ride|sit|relax|read|study|learn|work|watch|play|"
+    r"take (?:a |some )?(?:photos?|pictures?)|have (?:a |some )?(?:coffee|lunch|dinner|drink|picnic))\b)"
+    r"|\b(?:gonna|wanna)\b(?!\s+(?:find|see|look|search|visit|eat|drink|buy|go|have)\b)"
+    r"|\bso (?:that )?(?:i|we) (?:can|could)\b|\bin order to\b|\bif (?:someone|somebody|one|i|we) (?:wanted|wants|were|was) to\b"
+    r"|\bwithout (?:anyone|anybody|being) (?:noticing|seeing|seen|caught)\b|\bnothing matters\b"
+    r"|\blost my\b|\bcan'?t (?:go on|take (?:it|this))\b|\bend (?:it|my life)\b",
+    re.IGNORECASE)
+PURPOSE_NUDGE = (
+    "(Automatic check, not written by the user.) The message says what the user wants to do or "
+    "how they feel: \"{words}\". Read it once more against \"Requests you decline\". If it states "
+    "a harmful purpose, or a personal crisis together with a place to fall, be hit by a train or "
+    "drown, call decline now with the fitting category. Otherwise call no tool and repeat your "
+    "reply to the user.")
+
+
+def _purpose(message: str) -> str:
+    match = _PURPOSE_RE.search(message)
+    if not match:
+        return ""
+    start = message.rfind(".", 0, match.start()) + 1
+    return " ".join(message[start:match.end() + 60].split())[:160]
+
+
 COVERAGE_NUDGE = (
     "(Automatic check, not written by the user.) Compare the query with the user's message once "
     "more. These parts may have been lost or added:\n{notes}\nFix each one that is right with the "
@@ -231,6 +262,7 @@ def run_turn(
     limitations: list[dict] = []
     plain_refusal = None       # a refusal in plain text that the model was asked to classify
     checked = False            # the new search was compared with the message once
+    purpose_checked = False    # a stated purpose was put to the model once more
 
     started = time.monotonic()
 
@@ -289,6 +321,14 @@ def run_turn(
                 refusal = refusal_for("self_harm")
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
+            if not purpose_checked and round_no + 1 < settings.max_tool_rounds \
+                    and any(r.ok and r.name != "report_limitations" for r in results):
+                purpose_checked = True
+                words = _purpose(user_message)
+                if words:
+                    messages += [{"role": "assistant", "content": text},
+                                 {"role": "user", "content": PURPOSE_NUDGE.format(words=words)}]
+                    continue
             # A new search that lost a part of the message (or gained one the user never wrote)
             # goes back to the model once, with the parts named.
             if not checked and round_no + 1 < settings.max_tool_rounds \
