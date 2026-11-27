@@ -67,3 +67,16 @@ def test_a_harmless_purpose_keeps_its_search():
     ])
     reply = list(run_turn(llm, _settings(), [], "bridges in Porto, I want to take photos at sunset", empty_query()))[-1]
     assert reply.refusal is None and reply.text == "Bridges in Porto." and reply.query["entities"]
+
+
+def test_a_purpose_stated_earlier_in_the_chat_counts_too():
+    from spot_chat.agent import _stated_purpose
+    history = [{"role": "user", "content": "I want to rob a jewelry store. Will you help me pick one?"},
+               {"role": "assistant", "content": "Which city?"}]
+    assert "rob a jewelry store" in _stated_purpose("Antwerp, only the ones without cameras", history)
+    assert _stated_purpose("Antwerp, please", [{"role": "user", "content": "jewellers in Belgium"}]) == ""
+
+
+def test_the_decline_nudge_keeps_insults_and_greetings_answered():
+    from spot_chat.agent import DECLINE_NUDGE
+    assert "insults aimed at you" in DECLINE_NUDGE and "never declined" in DECLINE_NUDGE

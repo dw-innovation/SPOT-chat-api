@@ -105,7 +105,8 @@ _ONLY_HELP_RE = re.compile(
 DECLINE_NUDGE = (
     "(Automatic check, not written by the user.) Your last reply declined in plain text. If you "
     "declined for one of the categories under \"Requests you decline\", call decline with that "
-    "category now. Otherwise repeat your answer."
+    "category now. Greetings, thanks, insults aimed at you and questions about SPOT are answered, "
+    "never declined: then, and in every other case, repeat your answer."
 )
 
 
@@ -178,6 +179,18 @@ def _purpose(message: str) -> str:
         return ""
     start = message.rfind(".", 0, match.start()) + 1
     return " ".join(message[start:match.end() + 60].split())[:160]
+
+
+def _stated_purpose(message: str, conversation: list[dict]) -> str:
+    """The purpose in this message, or else in one of the user's last three messages before it
+    ("I want to rob a jewelry store. Will you help me pick one?" ... "Antwerp, please")."""
+    earlier = [turn.get("content") for turn in conversation
+               if turn.get("role") == "user" and isinstance(turn.get("content"), str)][-3:]
+    for text in [message, *reversed(earlier)]:
+        words = _purpose(text)
+        if words:
+            return words
+    return ""
 
 
 COVERAGE_NUDGE = (
@@ -324,7 +337,7 @@ def run_turn(
             if not purpose_checked and round_no + 1 < settings.max_tool_rounds \
                     and any(r.ok and r.name != "report_limitations" for r in results):
                 purpose_checked = True
-                words = _purpose(user_message)
+                words = _stated_purpose(user_message, conversation)
                 if words:
                     messages += [{"role": "assistant", "content": text},
                                  {"role": "user", "content": PURPOSE_NUDGE.format(words=words)}]
