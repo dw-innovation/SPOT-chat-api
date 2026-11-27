@@ -166,7 +166,11 @@ change the value.
 "a jetty about 600 m from a boat ramp and 3 picnic tables") relates the first object to EACH of the \
 others (0->1 and 0->2). An object described after another one ("a cabin 2 km from a pond that \
 has a boathouse nearby", "... . The pond is next to a boathouse.") is related to that one (1->2), not to \
-the first.
+the first. Read each distance with the words it stands next to: "a hostel near a \
+market hall, 400 m from a ferry terminal" relates the hostel to the terminal (0->2), but "a \
+hostel near a market hall that is 400 m from a ferry terminal" relates the market hall \
+(1->2). Before you call the tool, check for every relation which object the user's words \
+attach it to.
 - Relative spatial terms: if the user describes the distance with a spatial term instead of \
 a number, set spatial_term and value from SPOT's table:
 {spatial_terms}
