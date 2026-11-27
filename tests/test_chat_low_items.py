@@ -35,3 +35,15 @@ def test_low1_a_turn_without_text_gets_a_sentence_for_the_user_not_the_tool_note
                           empty_query()))[-1]
     assert reply.text.startswith("I updated the search: flower shop in Graz.")
     assert "maxDistance" not in reply.text and "entities" not in reply.text and "Note" not in reply.text
+
+
+def test_low2_a_plain_adjective_with_punctuation_is_no_limit():
+    from spot_chat.query import build_query
+    from spot_chat.tools import execute_tool
+    query = build_query({"type": "area", "value": "Porto"}, [{"name": "bridge", "type": "nwr"}], [])
+    _, result = execute_tool(query, "report_limitations",
+                             {"items": [{"category": "appearance", "detail": "tall."}]})
+    assert result.ok and result.limitations == [] and "not a limit" in result.message
+    _, result = execute_tool(query, "report_limitations",
+                             {"items": [{"category": "area_position", "detail": "\"near me\""}]})
+    assert result.limitations == []
