@@ -301,7 +301,10 @@ python -m bundle_lab.index serve --name base      # local tag search on http://1
 python -m bundle_lab.index down                   # stop the lab's containers
 ```
 
-- `sheet` turns a sheet into the tag search's index rows (the logic of `tags_to_imr.py`).
+- `sheet` turns a sheet into the tag search's index rows (the logic of `tags_to_imr.py`). On the
+  tag search's `lodestar` branch the same conversion is `app.search_engine.bundle_sheet`, with a
+  committed copy of this sheet and a drift check; its rows are the same, except that the one
+  bundle without an id here (`length`) has one in the copy.
 - `index` runs Elasticsearch (`spot-bundles-es`, port 9201) and the tag search API
   (`spot-bundles-tagsearch`, port 5081) in containers built from the tag search's main branch,
   and fills an index from a sheet; embeddings are cached, a rebuild takes about a minute.
