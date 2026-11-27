@@ -467,6 +467,10 @@ dev and held-out apart, with the min-max of `--runs N` as the noise band. `pytho
 --sample 300` sends a seeded sample of distinct logged prompts through both paths privately (rows
 only under `data/work/e2e/real/`) and prints failure rates and latency only.
 
+The IMR schema `imr.v1` belongs to the query API (`app/schemas/imr.v1.json` in its worktree); the
+NLP API, the frontend, this repository (`schemas/imr.v1.json`) and the benchmark keep copies, and
+`python -m e2e schema` in the `kid2-spot` worktree checks that all of them equal the source.
+
 The official benchmark for Lodestar runs from the `kid2-spot-datageneration` worktree, whose
 `lodestar` branch has the fixed scorer (a `contains` matcher that uses each prediction once,
 answers that are no YAML scored as empty, invented relations counted, spatial terms compared,
