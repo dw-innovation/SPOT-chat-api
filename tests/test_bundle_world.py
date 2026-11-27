@@ -121,8 +121,6 @@ def test_import_classes_and_blocked_bundles():
 def test_probe_query_follows_the_query_api_schema():
     query = imports.probe_query("craft", [13.37, 52.505, 13.42, 52.53])
     assert query["nodes"][0]["filters"] == [{"key": "craft", "operator": "=", "value": "***any***"}]
-    schema = Path.home() / "PycharmProjects/kid2-spot-osm-query-api/app/schemas/spot_query.json"
+    schema = Path(__file__).resolve().parents[1] / "schemas" / "imr.v1.json"  # copy of the query API's
     jsonschema = pytest.importorskip("jsonschema")
-    if not schema.exists():
-        pytest.skip("query API schema not available")
     jsonschema.validate(query, json.loads(schema.read_text("utf-8")))
