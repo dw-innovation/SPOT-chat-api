@@ -334,8 +334,9 @@ def run_turn(
                 refusal = refusal_for("self_harm")
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
-            if not purpose_checked and round_no + 1 < settings.max_tool_rounds \
-                    and any(r.ok and r.name != "report_limitations" for r in results):
+            # Also without a change in this turn: a search built earlier stays on the screen, and
+            # an empty or evasive answer is no decline either.
+            if not purpose_checked and round_no + 1 < settings.max_tool_rounds:
                 purpose_checked = True
                 words = _stated_purpose(user_message, conversation)
                 if words:
