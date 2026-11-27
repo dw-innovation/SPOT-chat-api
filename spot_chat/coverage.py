@@ -1,8 +1,9 @@
 """Does a new search keep what the user asked for?
 
 When the model builds a new search, some parts of the message can get lost on the way: a
-distance or a height, an object that another object "has", a second bound of a range.
-`missing_parts` compares the message with the query the turn built and
+distance or a height, an object that another object "has", a second bound of a range. Others
+appear that the user never wrote: a cuisine or an object read into a vague word such as
+"place" or "spot". `missing_parts` compares the message with the query the turn built and
 lists such parts as short notes. The chat loop shows them to the model once, which then fixes
 the query or leaves it as it is; nothing is changed here.
 
@@ -28,6 +29,10 @@ _NOT_OBJECTS = frozenset("""
     building buildings wall walls roof floor entrance exit
 """.split()) | {"city center", "city centre", "point of interest"}
 
+
+# Words that name no object, into which a model tends to read one ("a nice spot" -> skate park).
+_VAGUE_RE = re.compile(r"\b(?:place|places|spot|spots|somewhere|location|locations|site|sites)\b",
+                       re.IGNORECASE)
 
 # Numeric properties written as a number in front of a word, without a unit.
 _COUNT_RE = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*(?:-\s*)?(floors?|storeys?|stories|levels?|lanes?|tiers?|decks?)\b",
@@ -173,9 +178,32 @@ def lost_objects(message: str, query: dict, limitations=()) -> list[str]:
     return notes
 
 
+def invented_parts(message: str, query: dict) -> list[str]:
+    """Objects and values the user did not write, read into a vague word ("a place", "a spot")."""
+    if not _VAGUE_RE.search(message):
+        return []
+    said = _stems(message)
+    said_text = _plain(message)
+    notes = []
+    for entity in query["entities"]:
+        name = str(entity["name"])
+        if not name.lower().startswith("brand:") and not (_stems(name) & said):
+            notes.append(f"entity '{name}' is not in the user's words. A vague word such as 'place' or "
+                         "'spot' is no object: keep the entity only if the user's words clearly ask for "
+                         "it (also in other words or another language), otherwise remove it and ask what "
+                         "kind of place is meant.")
+        for prop in entity.get("properties", []):
+            value = str(prop.get("value") or "")
+            if value and not looks_like_distance(value) and _number(value) is None \
+                    and _plain(value) not in said_text and not (_stems(value) & said):
+                notes.append(f"'{prop['name']} = {value}' of entity '{name}' is not in the user's words; "
+                             "remove it unless the user asked for it.")
+    return notes
+
+
 def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
     """Everything above, for a query that a turn built from `message`."""
     if not query.get("entities"):
         return []
     return [*lost_lengths(message, query, limitations), *lost_counts(message, query, limitations),
-            *lost_objects(message, query, limitations)]
+            *lost_objects(message, query, limitations), *invented_parts(message, query)]

@@ -102,6 +102,11 @@ contains relation: "a campsite with a shower and a sauna in it", "a museum with 
 inside", "hotels with a car park", "a stadium with a changing room". Only \
 SPOT's properties (outdoor seating, elevator, wi-fi, ...) are written as properties instead. \
 Such an object is never left out or reported as a limit.
+- Vague words ("a place", "a spot", "somewhere", "a location") are no object. Use an object \
+only if the user's words name it, also through a clear purpose ("a place to eat" -> \
+restaurant, "somewhere to skate" -> skate park). Never add an object, a cuisine, a sport or \
+another detail the user did not ask for. If it stays unclear what kind of place is meant, \
+build the rest and ask.
 - type "nwr": a single object. This is the default. Plural words without a number ("all bars", \
 "hotels") are still ONE nwr entity.
 - type "cluster": the user asks for a specific number (2 or more) of the same object \
