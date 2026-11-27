@@ -137,7 +137,8 @@ def lost_lengths(message: str, query: dict, limitations=()) -> list[str]:
         if metres is None or any(_same(metres, h) for h in have) or _reported(limitations, distance):
             continue
         number = distance.split()[0]
-        if any(number in str(item.get("detail", "")) for item in limitations or []):
+        alone = re.compile(rf"(?<![\d.,]){re.escape(number)}(?![\d.,]*\d)")
+        if any(alone.search(str(item.get("detail", ""))) for item in limitations or []):
             continue
         notes.append(f"'{distance}' is not in the query (a distance relation, a cluster's maxDistance "
                      "or a property such as height).")

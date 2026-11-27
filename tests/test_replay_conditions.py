@@ -149,3 +149,11 @@ def test_a_complete_search_and_an_edit_are_not_checked():
     query = _query([{"name": "cafe", "type": "nwr"}], area="Köln")
     events = list(run_turn(edit, settings, [], "in Bonn instead, and no pharmacy 200 m away", query))
     assert events[-1].text == "Now in Bonn." and len(edit.calls) == 2
+
+
+def test_a_number_inside_another_number_of_a_limit_does_not_hide_a_lost_distance():
+    # review of M5: "5" was found inside a limitation's "250 m", so the lost "5 km" had no note
+    query = _query([{"name": "cafe", "type": "nwr"}, {"name": "river", "type": "nwr"}])
+    notes = lost_lengths("cafes 5 km from the river", query, [{"category": "other", "detail": "within 250 m of me"}])
+    assert len(notes) == 1 and "'5 km'" in notes[0]
+    assert lost_lengths("cafes 5 km from the river", query, [{"category": "other", "detail": "5 km from a river"}]) == []
