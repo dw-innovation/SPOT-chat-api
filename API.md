@@ -53,8 +53,8 @@ numbers. Send it if the frontend knows it, e.g. from a site setting or the regio
 browser's language (`navigator.language` "en-DE" gives "DE"); leave it out otherwise. Anything
 other than two letters is refused with 422. It is not logged.
 
-Limits: `message` up to 2,000 characters, `history` up to 200 messages with the roles `user`
-and `assistant` only, the whole request up to 256 kB. The model reads the latest 20 messages of
+Limits: `message` up to 2,000 characters, `history` up to 200 messages of up to 4,000 characters
+each, with the roles `user` and `assistant` only, the whole request up to 256 kB. The model reads the latest 20 messages of
 `history`, so a frontend with very long chats can drop the oldest ones before sending.
 
 Response:
@@ -241,7 +241,7 @@ Every error has the same body, in the shape the other SPOT services use:
 | 401 | `SPOT_API_KEY` is set and the `X-API-Key` header is missing or wrong |
 | 411 | the request has no `Content-Length` header (browsers and HTTP libraries send it) |
 | 413 | the request is larger than 256 kB |
-| 422 | a field has the wrong shape: a `history` role other than `user`/`assistant`, a message over 2,000 characters, more than 200 history messages (`message` names the fields in one line, `detail` lists them) |
+| 422 | a field has the wrong shape: a `history` role other than `user`/`assistant`, a message over 2,000 characters, a history message over 4,000, more than 200 history messages (`message` names the fields in one line, `detail` lists them) |
 | 429 | too many messages from this user or client; the `Retry-After` header says how many seconds to wait |
 | 502 | the language model could not be reached. `message` is a fixed sentence you can show; the reason is in the server log |
 | 503 | the chat is switched off (`SPOT_CHAT_ENABLED=false`). `message` is a fixed sentence you can show; `/health` says `"chat": "off"`, so you can also hide the chat window |

@@ -47,3 +47,14 @@ def test_low2_a_plain_adjective_with_punctuation_is_no_limit():
     _, result = execute_tool(query, "report_limitations",
                              {"items": [{"category": "area_position", "detail": "\"near me\""}]})
     assert result.limitations == []
+
+
+def test_low3_one_message_of_the_history_has_a_length_limit(monkeypatch):
+    import pytest
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    import api
+    client = TestClient(api.app)
+    long_turn = {"role": "user", "content": "x" * (api.MAX_HISTORY_CHARS + 1)}
+    response = client.post("/chat", json={"message": "hi", "history": [long_turn]})
+    assert response.status_code == 422 and "history" in response.json()["message"]

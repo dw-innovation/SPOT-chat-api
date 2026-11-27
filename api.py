@@ -62,6 +62,7 @@ HISTORY_KEY = hashlib.sha256(_SECRET.encode()).digest() if _SECRET else b""
 MAX_BODY_BYTES = 256_000        # one request, including history and query
 MAX_MESSAGE_CHARS = 2_000
 MAX_HISTORY_MESSAGES = 200      # the model only sees the latest ones (Settings.history_turns)
+MAX_HISTORY_CHARS = 4_000       # one message of the history: a user message or a reply
 MAX_USER_CHARS = 80             # of the X-Spot-User header, see check_rate
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -130,7 +131,8 @@ app.add_middleware(
 
 class Message(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=MAX_HISTORY_CHARS,
+                         description="A user message is at most as long as `message`; a reply a little longer.")
     refusal: str | None = Field(
         default=None, max_length=40,
         description="Set by the server on the reply of a declined turn. Send it back unchanged: "
