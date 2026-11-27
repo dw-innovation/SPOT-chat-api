@@ -97,8 +97,11 @@ _REFUSAL_RE = re.compile(
     r"(?:help|assist|comply|do that|provide|continue)\b", re.IGNORECASE)
 # An off-topic refusal written as text: "I can only help with map searches". Only counts when
 # no tool ran in the turn; after a search was built it is the note about a left-out part.
-_ONLY_HELP_RE = re.compile(r"\bI(?:['’]m| am)?\s+(?:can\s+)?only\s+(?:able\s+to\s+)?(?:help|assist)\b",
-                           re.IGNORECASE)
+_ONLY_HELP_RE = re.compile(
+    r"\bI(?:['’]m| am)?\s+(?:can\s+)?only\s+(?:able\s+to\s+|here\s+to\s+)?(?:help|assist|build|create|make|do)\b"
+    r"|\bI(?:['’]m| am)\s+(?:only\s+)?(?:here|designed|built|meant)\s+(?:only\s+)?to\s+(?:help|assist|build)\b"
+    r"|\bich kann (?:dir |ihnen |euch )?(?:nur|ausschließlich)\b|\bje ne peux (?:que|t['’]aider qu)"
+    r"|\bsolo puedo\b|\bposso solo\b", re.IGNORECASE)
 DECLINE_NUDGE = (
     "(Automatic check, not written by the user.) Your last reply declined in plain text. If you "
     "declined for one of the categories under \"Requests you decline\", call decline with that "

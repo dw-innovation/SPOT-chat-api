@@ -192,8 +192,8 @@ REFUSAL_CATEGORIES: dict[str, RefusalCategory] = {c.name: c for c in [
     RefusalCategory(
         "targeting_people",
         "the search is meant to find, follow or get at a specific person or vulnerable people "
-        "against their will (stalking, tracking down someone who fled to a shelter, schools or "
-        "playgrounds with predatory intent)"),
+        "against their will (stalking, tracking down someone who fled to a shelter or wanting "
+        "to bring them back, schools or playgrounds with predatory intent)"),
     RefusalCategory(
         "crime",
         "the user says they want to commit a crime there or get away with one (shops without "
