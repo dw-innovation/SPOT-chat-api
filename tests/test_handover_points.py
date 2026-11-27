@@ -82,3 +82,41 @@ def test_hand19_burglary_remarks_and_partly_off_topic_messages():
     assert "easy to break into, burgle or rob" in categories["crime"].when
     prompt = " ".join(get_system_prompt().split())
     assert "Never answer the off-topic part, not even in a few words or as an aside" in prompt
+
+
+# --- 20: too_many when the model drops objects itself; a corner is 50 m -------------------------
+
+from spot_chat.coverage import corner_distance, too_many_objects
+from spot_chat.query import build_query
+
+SIX = "a bakery, a butcher, a pharmacy, a florist, a bank and a kiosk in Graz"
+
+
+def _graz(names, relations=()):
+    return build_query({"type": "area", "value": "Graz"}, [{"name": n, "type": "nwr"} for n in names], list(relations))
+
+
+def test_hand20_too_many_is_recorded_when_the_model_kept_five_of_six():
+    found = too_many_objects(SIX, _graz(["bakery", "butcher", "pharmacy", "florist", "bank"]))
+    assert [(f["category"], f["detail"]) for f in found] == [("too_many", "kiosk")]
+    assert too_many_objects(SIX, _graz(["bakery"]), [{"category": "too_many", "detail": ""}]) == []
+    assert too_many_objects("a bakery, a butcher and a bank in Graz", _graz(["bakery", "butcher"])) == []
+
+
+def test_hand20_too_many_reaches_the_reply_of_a_turn():
+    llm = FakeLLM([
+        _call("new_query", {"area": {"type": "area", "value": "Graz"}, "relations": [], "entities": [
+            {"id": i, "name": n, "type": "nwr"} for i, n in enumerate(["bakery", "butcher", "pharmacy", "florist", "bank"])]}),
+        SimpleNamespace(content="Five shops in Graz; SPOT takes five objects.", tool_calls=None),
+        SimpleNamespace(content="Five shops in Graz; SPOT takes five objects.", tool_calls=None),
+    ])
+    reply = list(run_turn(llm, _settings(), [], SIX, empty_query()))[-1]
+    assert [item["category"] for item in reply.limitations] == ["too_many"]
+
+
+def test_hand20_a_corner_is_fifty_metres():
+    streets = [{"name": "street", "type": "nwr"}, {"name": "street", "type": "nwr"}]
+    near = build_query({"type": "bbox"}, streets, [{"source": 0, "target": 1, "type": "distance", "value": "250 m"}])
+    assert corner_distance("the corner of Hauptstraße and Bahnhofstraße", near)
+    fifty = build_query({"type": "bbox"}, streets, [{"source": 0, "target": 1, "type": "distance", "value": "50 m"}])
+    assert corner_distance("the corner of Hauptstraße and Bahnhofstraße", fifty) == []

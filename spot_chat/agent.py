@@ -15,7 +15,7 @@ from typing import Iterator
 import openai
 
 from .config import Settings
-from .coverage import missing_parts
+from .coverage import missing_parts, too_many_objects
 from .policy import (OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, lock_in, merge_limitations,
                      missed_limits, plain_reply, refusal_for, without_echoes)
 from .prompts import get_system_prompt, quoted_prompt, user_turn
@@ -275,6 +275,8 @@ def run_turn(
                     continue
             if any(r.ok and r.name != "report_limitations" for r in results):
                 limitations = merge_limitations(limitations, missed_limits(user_message, limitations))
+                if any(r.ok and r.name == "new_query" for r in results):
+                    limitations = merge_limitations(limitations, too_many_objects(user_message, query, limitations))
             # A reply that writes what the message told it to write loses those sentences.
             reply = without_echoes(plain_reply(plain_refusal or text), user_message, _query_words(query))
             yield ReplyEvent(reply or _fallback_reply(results), query, limitations=limitations)

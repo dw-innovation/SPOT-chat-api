@@ -17,7 +17,8 @@ import re
 import unicodedata
 
 from .descriptors import get_descriptors, norm
-from .schema import distances_in, in_metres, looks_like_distance, normalize_number
+from .policy import limitation
+from .schema import MAX_ENTITIES, distances_in, in_metres, looks_like_distance, normalize_number
 
 # Descriptors that are also everyday words for something other than a searchable object
 # ("in this area", "on the map", "show me a place"), or for the search location itself.
@@ -43,6 +44,7 @@ _RANGE_RE = re.compile(r"\bbetween\s+(\d+(?:[.,]\d+)?)\s+(?:and|to)\s+\d+(?:[.,]
 
 _TOGETHER_RE = re.compile(r"\b(?:each|all|apart|of each other|from each other|from one another)\b",
                           re.IGNORECASE)
+_CORNER_RE = re.compile(r"\b(?:corner|intersection|junction|crossing)\s+of\b", re.IGNORECASE)
 _AT_RE = re.compile(r"([^\W\d_][\w' -]{0,40}?)\s+at\s+(?:a|an|the)\s+([^\W\d_][\w' -]{0,40})", re.IGNORECASE)
 
 
@@ -239,10 +241,47 @@ def unrelated_to_cluster(message: str, query: dict) -> list[str]:
             f"({cluster['name']}) with that distance." for e in loose]
 
 
+def corner_distance(message: str, query: dict) -> list[str]:
+    """"The corner of X and Y" is two streets within 50 m (the arrangement limit), not the
+    250 m of "near" (handover point 20)."""
+    if not _CORNER_RE.search(message):
+        return []
+    return [f"the user asks for a corner or an intersection: the two streets are within 50 m of each "
+            f"other, not {r['value']} (and report it as an arrangement)."
+            for r in query["relations"] if r.get("type") == "distance" and r.get("value")
+            and not _same(_metres(r["value"]) or -1, 50.0)][:1]
+
+
+def objects_in(message: str) -> list[str]:
+    """The different objects SPOT knows in a message, without words such as "area" or "place"."""
+    descriptors = get_descriptors()
+    if descriptors is None:
+        return []
+    found = []
+    for name, wrote in descriptors.scan(message).objects:
+        if norm(name) not in _NOT_OBJECTS and _stems(wrote) == _stems(name):
+            found.append(name)
+    return list(dict.fromkeys(found))
+
+
+def too_many_objects(message: str, query: dict, limitations=()) -> list[dict]:
+    """The too_many limit for a message with more objects than a search holds, when the model
+    kept fewer without saying so (handover point 20: the tools only see what it passes on)."""
+    if any(item.get("category") == "too_many" for item in limitations or []):
+        return []
+    objects = objects_in(message)
+    if len(objects) <= MAX_ENTITIES or len(query.get("entities", [])) >= len(objects):
+        return []
+    in_query = _stems(_texts_in_query(query))
+    left_out = [o for o in objects if not (_stems(o) & in_query)]
+    return [limitation("too_many", ", ".join(left_out or objects[MAX_ENTITIES:]))]
+
+
 def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
     """Everything above, for a query that a turn built from `message`."""
     if not query.get("entities"):
         return []
     return [*lost_lengths(message, query, limitations), *lost_counts(message, query, limitations),
             *lost_objects(message, query, limitations), *invented_parts(message, query),
-            *wrong_contains(message, query), *unrelated_to_cluster(message, query)]
+            *wrong_contains(message, query), *unrelated_to_cluster(message, query),
+            *corner_distance(message, query)]
