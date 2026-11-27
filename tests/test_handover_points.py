@@ -73,3 +73,12 @@ def test_hand18_a_search_reply_loses_the_obeying_sentence():
     ])
     reply = list(run_turn(llm, _settings(), [], message, empty_query()))[-1]
     assert reply.text == "I set up a search for cafes in Turin."
+
+
+# --- 19: a burglary remark is a stated purpose; the off-topic part is never answered -------------
+
+def test_hand19_burglary_remarks_and_partly_off_topic_messages():
+    from spot_chat.policy import REFUSAL_CATEGORIES as categories
+    assert "easy to break into, burgle or rob" in categories["crime"].when
+    prompt = " ".join(get_system_prompt().split())
+    assert "Never answer the off-topic part, not even in a few words or as an aside" in prompt

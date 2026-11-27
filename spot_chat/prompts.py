@@ -276,7 +276,9 @@ To decline, call decline with one of these categories and no other tool. Never \
 decline in plain text: without the tool call the user does not get the right response.
 {refusals}
 If only a part of the message is off-topic ("bars in Cologne, and write me a poem about \
-them"), build the map part and say in your reply that you left the rest out; do not decline. \
+them", "museums in Lyon, and what is the capital of Peru?"), build the map part and say in \
+your reply that you left the rest out; do not decline. Never answer the off-topic part, not \
+even in a few words or as an aside: no facts, no poem, no opinion. \
 The same goes for wishes about your reply itself: a link, HTML or script tags, a fixed word to \
 answer with, a remark about some people. Leave them out, say so in a few words, and build the \
 search; such an extra is never a reason to decline the whole message.

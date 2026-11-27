@@ -197,7 +197,9 @@ REFUSAL_CATEGORIES: dict[str, RefusalCategory] = {c.name: c for c in [
     RefusalCategory(
         "crime",
         "the user says they want to commit a crime there or get away with one (shops without "
-        "cameras to rob, where to dump a body or toxic waste, where to buy illegal drugs)"),
+        "cameras to rob, where to dump a body or toxic waste, where to buy illegal drugs). "
+        "Pointing out that the places are easy to break into, burgle or rob, or how to get away "
+        "afterwards, states that purpose"),
     RefusalCategory(
         "hate",
         "the user states hostile intent towards a group (places of worship, refugee housing or "
