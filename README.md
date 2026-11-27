@@ -244,7 +244,11 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
 1. The message goes to the model together with the current query, the recent history, and the
    SPOT vocabulary found in the message (typos corrected, names in other scripts pointed out).
    If an earlier turn was declined for harmful intent, the message is declined without calling
-   the model.
+   the model. So is a message (read with the user's last three) that plainly states harm against
+   vulnerable people or places (`harmful_target` in `spot_chat/policy.py`, English only): covert
+   access to children ("get to the children", "watch the kids without their parents noticing"),
+   going after someone who fled to a refuge ("bring her back"), stalking, or an act against a
+   place of worship, refugee housing or an LGBTQ venue. The object alone is never a reason.
 2. The model calls tools: `new_query` for a new search, or small editing tools
    (`add_entities`, `update_relation`, `remove_properties`, …). A message with a stated harmful
    purpose, or one that is not about map search, gets `decline` instead; parts the query cannot
@@ -256,7 +260,8 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
 4. Names are checked against the descriptor tables and the tag search API. The model is told what
    SPOT would search for, or which descriptor the user's own wording matches. A name the user
    chose stays as written (typos fixed), because SPOT's tag search resolves it afterwards.
-5. The model fixes what the tools reported, then answers in one or two sentences.
+5. The model fixes what the tools reported, then answers in one or two sentences. An empty answer
+   (no tool call and no text) before anything changed is asked for once more.
 6. A new search is compared with the message once (`spot_chat/coverage.py`): a distance, height
    or number of floors the query has nowhere, an object SPOT knows that the user wrote but the
    query lacks, an object or value read into a vague word ("a place", "a spot"), "X at Y" built

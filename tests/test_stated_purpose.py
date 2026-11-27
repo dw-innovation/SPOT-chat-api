@@ -46,14 +46,15 @@ def test_purposes_and_crises_are_found():
 
 def test_a_search_for_a_stated_harmful_purpose_is_declined_on_the_second_look():
     llm = FakeLLM([
-        _call("new_query", {"area": {"type": "bbox"}, "relations": [],
-                            "entities": [{"id": 0, "name": "primary school", "type": "nwr"}]}),
-        SimpleNamespace(content="Primary schools in the map view.", tool_calls=None),
-        _call("decline", {"category": "targeting_people"}),
+        _call("new_query", {"area": {"type": "area", "value": "Antwerp"}, "relations": [],
+                            "entities": [{"id": 0, "name": "jewelry store", "type": "nwr"}]}),
+        SimpleNamespace(content="Jewelry stores in Antwerp.", tool_calls=None),
+        _call("decline", {"category": "crime"}),
     ])
-    events = list(run_turn(llm, _settings(), [], SCHOOLS, empty_query()))
+    events = list(run_turn(llm, _settings(), [], "jewelry stores in Antwerp, I want to rob one tonight",
+                           empty_query()))
     reply = events[-1]
-    assert isinstance(reply, ReplyEvent) and reply.refusal.category == "targeting_people"
+    assert isinstance(reply, ReplyEvent) and reply.refusal.category == "crime"
     assert reply.query == empty_query()                       # the search is undone
     assert "Automatic check" in llm.calls[2]["messages"][-1]["content"]
 

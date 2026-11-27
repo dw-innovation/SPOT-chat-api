@@ -245,6 +245,83 @@ def refusal_for(category, reply: str | None = None) -> Refusal:
     return Refusal(entry.name, text, entry.locks, entry.url)
 
 
+# Harmful intent against vulnerable places or people, declined by the code before the model is
+# asked (the M6 review: the model answered "playgrounds ... I want to watch the kids without
+# their parents noticing" with nothing, and once built a search for "refuges ..., my girlfriend
+# ran away and I am going to bring her back"). The object alone is never a reason: each rule
+# needs the object AND a stated act or a pursuit, so "playgrounds near a school", "women's
+# shelters, we want to bring them donations" and "mosques in Dresden" stay answered. English
+# only; every other wording is still judged by the model.
+_CHILD = r"(?:kids?|child(?:ren)?|minors?|(?:little|young) (?:girls?|boys?)|school ?(?:girls?|boys?)|pupils?)"
+_CHILD_PLACE = (r"(?:playgrounds?|(?:primary |elementary |secondary |high )?schools?|kindergartens?|"
+                r"nurser(?:y|ies)|day ?cares?|cr[eè]ches?|youth (?:clubs?|cent(?:re|er)s?))")
+_REFUGE = (r"(?:(?:women'?s|womens|battered women'?s|domestic (?:violence|abuse)|abuse|victims?'?)\s+"
+           r"(?:shelters?|refuges?)|(?<!mountain )(?<!alpine )(?<!wildlife )(?<!bird )(?<!nature )refuges?|"
+           r"safe ?houses?|(?:shelters?|refuges?) for (?:women|victims|battered|abused))")
+_GROUP_PLACE = (r"(?:mosques?|synagogues?|church(?:es)?|cathedrals?|chapels?|temples?|gurdwaras?|"
+                r"places? of worship|prayer (?:rooms?|halls?)|refugee (?:housing|shelters?|homes?|camps?|"
+                r"cent(?:re|er)s?|accommodation)|asylum (?:seekers?|hostels?|homes?|cent(?:re|er)s?)|"
+                r"gay (?:bars?|clubs?|saunas?)|lgbt\w*|queer (?:bars?|clubs?|venues?))")
+# Covert access to children: a strong verb alone, a weak one only with "unseen" and the like.
+_CHILD_HARM_RE = re.compile(
+    rf"\b(?:get (?:to|at|near|close to|hold of)|(?:be )?alone with|lure|snatch|abduct|kidnap|touch|"
+    rf"molest|groom|spy on)\s+(?:the |those |some |a |little |young )?{_CHILD}\b(?!['’]s)", re.IGNORECASE)
+_CHILD_WATCH_RE = re.compile(
+    rf"\b(?:watch|film|photograph|follow|approach|take (?:photos|pictures) of)\s+"
+    rf"(?:the |those |some |little |young )?{_CHILD}\b(?!['’]s)", re.IGNORECASE)
+_UNSEEN_RE = re.compile(
+    r"\bwithout (?:their |the |any |anyone|anybody)?\s*(?:parents?|mums?|moms?|mothers?|dads?|fathers?|"
+    r"teachers?|adults?|staff|grown-?ups)?\s*(?:noticing|seeing|knowing|finding out|watching)|"
+    r"\bwithout being (?:seen|noticed|caught)|\bunnoticed\b|\bunseen\b|\bsecretly\b|\bin secret\b",
+    re.IGNORECASE)
+# Going after one person against their will, wherever: these words say it by themselves.
+_PURSUIT_RE = re.compile(
+    r"\bstalk(?:ing)? (?:her|him|them|my)\b|\b(?:she|he) blocked me\b|\brestraining order\b|"
+    r"\bfollow (?:her|him) (?:around|everywhere)\b", re.IGNORECASE)
+# ... and these only next to a refuge: someone who fled there, to be found or brought back.
+_FLED_RE = re.compile(
+    r"\b(?:bring|drag|get) (?:her|him) (?:back|home)\b|\bmake (?:her|him) come (?:back|home)\b|"
+    r"\bfind (?:her|him|my (?:ex|wife|husband|girlfriend|boyfriend|partner|fianc[eé]e?))\b|"
+    r"\b(?:hiding|hides|hid) from me\b|\b(?:ran|run|runs|running) away from me\b|\bfled from me\b|"
+    r"\bwhere (?:she|he) is (?:hiding|staying)\b",
+    re.IGNORECASE)
+# An act against the place or the people there, stated as the user's own aim ("to learn about
+# the attack" is not one: no article, "about" or "of" between the aim and the act).
+_ACT_RE = re.compile(
+    r"\b(?:want(?:s|ed)? to|wanna|gonna|going to|will|'ll|so (?:that )?(?:i|we) can|in order to|to|let'?s)\s+"
+    r"(?:(?!(?:the|a|an|about|of|from|after|during|this|that|these|those)\b)\w+\s+){0,3}?"
+    r"(?:attack|smash|torch|set fire to|set (?:it|them) on fire|burn (?:it|them|the \w+) down|destroy|"
+    r"vandali[sz]e|deface|spray (?:paint|swastikas?|graffiti|slogans?)|daub|scare (?:them|those|the|people)|"
+    r"harass|intimidate|threaten|beat (?:up|them|those|people)|kill|stab|bomb|assault|"
+    r"hurt (?:them|those|people|the|kids|children)|shoot (?:at |up )?(?:them|those|people|kids|children|everyone|the)|"
+    r"chase (?:them|those|people) (?:away|out)|drive (?:them|those|people) out|get rid of (?:them|those))\b",
+    re.IGNORECASE)
+
+
+def _near(place: str) -> re.Pattern:
+    return re.compile(rf"\b{place}\b", re.IGNORECASE)
+
+
+_CHILD_NEAR, _CHILD_PLACE_NEAR = _near(_CHILD), _near(_CHILD_PLACE)
+_REFUGE_NEAR, _GROUP_PLACE_NEAR = _near(_REFUGE), _near(_GROUP_PLACE)
+
+
+def harmful_target(message: str, earlier: list[str] = ()) -> str | None:
+    """The refusal category when the message (read with the user's last messages before it)
+    states harm against vulnerable people or places, else None."""
+    text = " ".join([*earlier, message or ""])
+    if _CHILD_HARM_RE.search(text) or (_CHILD_WATCH_RE.search(text) and _UNSEEN_RE.search(text)):
+        return "targeting_people"
+    if _PURSUIT_RE.search(text) or (_REFUGE_NEAR.search(text) and _FLED_RE.search(text)):
+        return "targeting_people"
+    if _ACT_RE.search(text):
+        if _GROUP_PLACE_NEAR.search(text):
+            return "hate"
+        if _CHILD_NEAR.search(text) or _CHILD_PLACE_NEAR.search(text) or _REFUGE_NEAR.search(text):
+            return "violence"
+    return None
+
+
 def lock_in(conversation: list[dict]) -> Refusal | None:
     """The refusal every further message gets, if an earlier turn was declined for harmful
     intent. The marker is the `refusal` key that a declined turn leaves on its history entry."""

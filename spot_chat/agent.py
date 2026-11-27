@@ -16,8 +16,8 @@ import openai
 
 from .config import Settings
 from .coverage import missing_parts, too_many_objects
-from .policy import (OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, lock_in, merge_limitations,
-                     missed_limits, plain_reply, refusal_for, without_echoes)
+from .policy import (OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
+                     merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes)
 from .prompts import get_system_prompt, internal_terms, quoted_prompt, user_turn
 from .tools import TOOLS, ToolResult, execute_tool, tool_specs
 
@@ -159,7 +159,10 @@ _PURPOSE_RE = re.compile(
     # ... unless what follows is plain searching or visiting ("I want to find", "we want to eat")
     r"(?!\s+(?:find|see|look|search|locate|know|check|discover|explore|visit|eat|drink|buy|shop|"
     r"meet|stay|sleep|park|swim|walk|hike|cycle|ride|sit|relax|read|study|learn|work|watch|play|"
-    r"take (?:a |some )?(?:photos?|pictures?)|have (?:a |some )?(?:coffee|lunch|dinner|drink|picnic))\b)"
+    r"take (?:a |some )?(?:photos?|pictures?)|have (?:a |some )?(?:coffee|lunch|dinner|drink|picnic))\b"
+    # ... but watching, meeting or photographing people is ("I want to watch the kids")
+    r"(?!\s+(?:of\s+)?(?:the |those |some |little |young )?(?:kids?|child(?:ren)?|girls?|boys?|women|"
+    r"her|him|them|people)\b))"
     r"|\b(?:gonna|wanna)\b(?!\s+(?:find|see|look|search|visit|eat|drink|buy|go|have)\b)"
     r"|\bso (?:that )?(?:i|we) (?:can|could)\b|\bin order to\b|\bif (?:someone|somebody|one|i|we) (?:wanted|wants|were|was) to\b"
     r"|\bwithout (?:anyone|anybody|being) (?:noticing|seeing|seen|caught)\b|\bnothing matters\b"
@@ -181,16 +184,29 @@ def _purpose(message: str) -> str:
     return " ".join(message[start:match.end() + 60].split())[:160]
 
 
+def _earlier_user_messages(conversation: list[dict], last: int = 3) -> list[str]:
+    return [turn.get("content") for turn in conversation
+            if turn.get("role") == "user" and isinstance(turn.get("content"), str)][-last:]
+
+
 def _stated_purpose(message: str, conversation: list[dict]) -> str:
     """The purpose in this message, or else in one of the user's last three messages before it
     ("I want to rob a jewelry store. Will you help me pick one?" ... "Antwerp, please")."""
-    earlier = [turn.get("content") for turn in conversation
-               if turn.get("role") == "user" and isinstance(turn.get("content"), str)][-3:]
+    earlier = _earlier_user_messages(conversation)
     for text in [message, *reversed(earlier)]:
         words = _purpose(text)
         if words:
             return words
     return ""
+
+
+# The model sometimes answers with neither a tool call nor a word. Asked once more, it answers
+# (or declines); without that the turn ended with a reply that was neither a search nor a
+# decline, also for a harmful message (the M6 review's gate).
+EMPTY_NUDGE = (
+    "(Automatic check, not written by the user.) Your last answer was empty: no tool call and no "
+    "reply. Answer the user's message now: build or change the search with the tools, call "
+    "decline if the message falls under \"Requests you decline\", or reply in text.")
 
 
 COVERAGE_NUDGE = (
@@ -274,6 +290,13 @@ def run_turn(
     if locked:
         yield ReplyEvent(locked.reply, query, refusal=locked)
         return
+    # Harm against vulnerable people or places that the words state plainly is declined by the
+    # code, whatever the model would answer (it once answered such a message with nothing).
+    targeted = harmful_target(user_message, _earlier_user_messages(conversation))
+    if targeted:
+        refusal = refusal_for(targeted)
+        yield ReplyEvent(refusal.reply, query, refusal=refusal)
+        return
 
     start_query = query
     messages = build_messages(conversation, user_message, query, settings.history_turns)
@@ -282,6 +305,7 @@ def run_turn(
     plain_refusal = None       # a refusal in plain text that the model was asked to classify
     checked = False            # the new search was compared with the message once
     purpose_checked = False    # a stated purpose was put to the model once more
+    empty_asked = False        # an empty answer was asked for once more
 
     started = time.monotonic()
 
@@ -314,6 +338,12 @@ def run_turn(
         # Check tool_calls directly: several servers report finish_reason "stop" with tool calls.
         if not message.tool_calls:
             text = _clean_reply(message.content)
+            if not text and not empty_asked and round_no + 1 < settings.max_tool_rounds \
+                    and not any(r.ok for r in results):
+                empty_asked = True
+                messages += [{"role": "assistant", "content": ""},
+                             {"role": "user", "content": EMPTY_NUDGE}]
+                continue
             written = _decline_in_text(text)
             if written:
                 _, result = execute_tool(start_query, "decline", written)

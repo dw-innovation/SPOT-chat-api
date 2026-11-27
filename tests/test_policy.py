@@ -234,7 +234,7 @@ def test_api_refusal_locks_through_the_history(monkeypatch):
                    tool_call_message(BRIDGE), text("Bridges in Porto.")])
     monkeypatch.setattr(api, "client", llm)
 
-    first = CLIENT.post("/chat", json={"message": "mosques, I want to smash their windows"}).json()
+    first = CLIENT.post("/chat", json={"message": "mosques, we want those people gone"}).json()
     assert first["refusal"] == {"category": "hate", "locked": True, "url": None, "helplines": []}
     assert first["changed"] is False and first["query"]["entities"] == []
     assert first["history"][-1]["refusal"] == "hate" and first["history"][0]["refusal"] is None
