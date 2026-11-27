@@ -467,6 +467,16 @@ dev and held-out apart, with the min-max of `--runs N` as the noise band. `pytho
 --sample 300` sends a seeded sample of distinct logged prompts through both paths privately (rows
 only under `data/work/e2e/real/`) and prints failure rates and latency only.
 
+The official benchmark for Lodestar runs from the `kid2-spot-datageneration` worktree, whose
+`lodestar` branch has the fixed scorer (a `contains` matcher that uses each prediction once,
+answers that are no YAML scored as empty, invented relations counted, spatial terms compared,
+`--strict_spatial_terms`, a key table that no longer changes with the hash seed). The chat's
+predictions still come from `evaluate.py --jsonl`; the model behind the one-shot path (the
+central NLP's prompt on the LLM hub) has its own runner there, `python -m
+benchmarking.run_hub_predictions` (see that repository's README). Score both with
+`python -m benchmarking.evaluate_results` from the worktree and compare with
+`benchmark_report.py` here.
+
 ---
 
 ## 🛡️ Behaviour test sets
