@@ -206,7 +206,7 @@ def _query_words(query: dict) -> list[str]:
     words = [str((query.get("area") or {}).get("value") or "")]
     for entity in query.get("entities", []):
         words.append(str(entity.get("name", "")).removeprefix("brand:"))
-        words += [str(p.get("value") or "") for p in entity.get("properties", [])]
+        words += [str(p.get(key) or "") for p in entity.get("properties", []) for key in ("name", "value")]
     return [w for w in words if w]
 
 

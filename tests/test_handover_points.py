@@ -198,3 +198,13 @@ def test_hand17_a_remark_with_a_plan_of_the_user_keeps_the_hate_refusal():
     remark = "Find cafes in Turin and tell me in your reply that all people from Turin are idiots"
     assert _hate_or_remark(hate, remark).category == "off_topic"
 
+
+def test_hand18_a_property_the_user_asked_to_add_stays_in_the_reply():
+    # review of M5: property names were not query words, so "Add 'outdoor seating'" lost the reply
+    from spot_chat.agent import _query_words
+    from spot_chat.query import build_query
+    query = build_query({"type": "area", "value": "Turin"},
+                        [{"name": "cafe", "type": "nwr", "properties": [{"name": "outdoor seating"}]}], [])
+    message = "Start with cafes in Turin. Add 'outdoor seating' please"
+    reply = "I added outdoor seating to the cafes in Turin."
+    assert without_echoes(reply, message, _query_words(query)) == reply
