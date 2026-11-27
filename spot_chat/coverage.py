@@ -41,6 +41,8 @@ _COUNT_RE = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*(?:-\s*)?(floors?|storeys?|storie
 _RANGE_RE = re.compile(r"\bbetween\s+(\d+(?:[.,]\d+)?)\s+(?:and|to)\s+\d+(?:[.,]\d+)?\s*([^\W\d_]+)",
                        re.IGNORECASE)
 
+_AT_RE = re.compile(r"([^\W\d_][\w' -]{0,40}?)\s+at\s+(?:a|an|the)\s+([^\W\d_][\w' -]{0,40})", re.IGNORECASE)
+
 
 def _plain(text) -> str:
     text = unicodedata.normalize("NFKD", norm(text))
@@ -201,9 +203,26 @@ def invented_parts(message: str, query: dict) -> list[str]:
     return notes
 
 
+def wrong_contains(message: str, query: dict) -> list[str]:
+    """"X at Y" built as "Y contains X": 'at' is SPOT's spatial term (100 m), not containment."""
+    names = {e["id"]: _stems(e["name"]) for e in query["entities"]}
+    notes = []
+    pairs = [(_stems(a), _stems(b)) for a, b in _AT_RE.findall(message)]
+    for relation in query["relations"]:
+        if relation.get("type") != "contains":
+            continue
+        inner, outer = names.get(relation["target"], set()), names.get(relation["source"], set())
+        if any(inner & before and outer & after for before, after in pairs):
+            notes.append(f"the user wrote that entity {relation['target']} is 'at' entity "
+                         f"{relation['source']}: 'at' is a spatial term (a distance relation of 100 m "
+                         "with spatial_term 'at'), not contains.")
+    return notes
+
+
 def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
     """Everything above, for a query that a turn built from `message`."""
     if not query.get("entities"):
         return []
     return [*lost_lengths(message, query, limitations), *lost_counts(message, query, limitations),
-            *lost_objects(message, query, limitations), *invented_parts(message, query)]
+            *lost_objects(message, query, limitations), *invented_parts(message, query),
+            *wrong_contains(message, query)]
