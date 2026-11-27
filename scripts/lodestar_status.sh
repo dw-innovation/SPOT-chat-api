@@ -9,6 +9,7 @@ root="${LODESTAR_ROOT:-$(dirname "$here")/lodestar}"
 repos=(
   "$here"
   "$root/kid2-spot"
+  "$root/kid2-spot-benchmark"
   "$root/kid2-spot-analytics"
   "$root/kid2-spot-central-nlp-api"
   "$root/kid2-spot-datageneration"
