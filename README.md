@@ -451,48 +451,37 @@ tracked files and commits ahead of / behind `origin/main` (as of the last `git f
 bash scripts/lodestar_status.sh     # exit 1 when a repository is missing, off `lodestar` or modified
 ```
 
-The local stack for the end-to-end benchmark (PostGIS with Köln and North Macedonia, the tag
-search, the query API, the central NLP and this chat API, each built from its `lodestar`
-checkout) lives in the `kid2-spot` worktree; see its `e2e/README.md`. Data and outputs go to
-`data/work/` here, and the chat container reads `LLM_*` from this `.env`:
+The benchmark lives in its own local repository, `../lodestar/kid2-spot-benchmark` (branch
+`lodestar`, no remote yet; it took the end-to-end harness from `kid2-spot` and the official
+benchmark from `kid2-spot-datageneration`, both with their history). One command, from there:
 
 ```bash
-../lodestar/kid2-spot/e2e/stack.sh up      # or down, status, counts
-python3 ../lodestar/kid2-spot/e2e/smoke.py # one sentence through both paths, hop by hop
+./bench quick      # starts the local stack, the quick set on both paths, a one-page summary
+./bench full       # dev, held-out and dialogues (3 runs), the official benchmark (3 runs, both paths)
+./bench offline    # no LLM hub: the tests of every layer and the contract copies
+./bench compare <run> <run>
 ```
 
-The benchmark harness runs from the `kid2-spot` worktree (`cd ../lodestar/kid2-spot`): `python
--m e2e run --path both --set harness` sends a case set through both paths the way the frontend
-does (the chat path runs the frontend's own conversion code with Node), with recorded geocoding,
-and writes one JSONL row per case with every hop under `data/work/e2e/runs/`; `python -m e2e
-diff <run A> <run B>` shows which hops differ between two runs.
-
-The end-to-end gold set (158 invented single sentences and 20 dialogues in the two extracts, with
-a gold IMR and gold OSM ids per case) is written by hand in the worktree's `e2e/gold/cases.jsonl`;
-`python -m e2e gold build` makes the gold IMRs, the reference SQL (independent of the query API),
-the gold ids on `osm_prod` and `osm_full`, and the sets `dev`, `heldout`, `quick` and `dialogues`;
-`python -m e2e gold check` validates and re-checks them (see `e2e/README.md` there).
-
-`python -m e2e report <run> [--vs <run>]` scores a run against that gold: pipeline success, IMR
-match per field, tag match, result precision/recall/F1 on the OSM ids, empty results, timeouts,
-latency (median, p95, share over 60 s) and the first failing hop per failure, per path and for
-dev and held-out apart, with the min-max of `--runs N` as the noise band. `python -m e2e real
---sample 300` sends a seeded sample of distinct logged prompts through both paths privately (rows
-only under `data/work/e2e/real/`) and prints failure rates and latency only.
+The local stack (PostGIS with Köln and North Macedonia, `osm_full` with all tags by default, the
+tag search, the query API, the central NLP and this chat API, each built from its `lodestar`
+checkout) is its `e2e/stack.sh up|down`; data and outputs go to `data/work/` here (`e2e/runs/`,
+`bench/`), and the chat container reads `LLM_*` from this `.env`. The summary gives a status per
+layer (data, tag list, query model, services, end to end, dialogues, real prompts), the figures
+against the baseline with the noise band and the failing cases with the hop where they broke; the
+detail tables split them by kind of question, hop, area and script, and the official benchmark's
+parts. The harness's own commands (`python -m e2e run | report | gold | schema | real`), the gold
+set (158 invented single sentences and 20 dialogues with gold IMRs and gold OSM ids) and the
+scoring rules are in its `e2e/README.md`.
 
 The IMR schema `imr.v1` belongs to the query API (`app/schemas/imr.v1.json` in its worktree); the
 NLP API, the frontend, this repository (`schemas/imr.v1.json`) and the benchmark keep copies, and
-`python -m e2e schema` in the `kid2-spot` worktree checks that all of them equal the source.
+`python -m e2e schema` in the benchmark repository checks that all of them equal the source.
 
-The official benchmark for Lodestar runs from the `kid2-spot-datageneration` worktree, whose
-`lodestar` branch has the fixed scorer (a `contains` matcher that uses each prediction once,
-answers that are no YAML scored as empty, invented relations counted, spatial terms compared,
-`--strict_spatial_terms`, a key table that no longer changes with the hash seed). The chat's
-predictions still come from `evaluate.py --jsonl`; the model behind the one-shot path (the
-central NLP's prompt on the LLM hub) has its own runner there, `python -m
-benchmarking.run_hub_predictions` (see that repository's README). Score both with
-`python -m benchmarking.evaluate_results` from the worktree and compare with
-`benchmark_report.py` here.
+The official benchmark (the scorer `benchmarking/evaluate_results.py` with its fixes, the
+production model's runner `run_hub_predictions`) is in the same repository now; the chat's
+predictions still come from `evaluate.py --jsonl` here, which `./bench full` runs, and
+`benchmark_report.py` here gives the dev and held-out parts (the benchmark repository has the same
+rules as `benchmarking.report`).
 
 The analytics dashboard has a `lodestar` worktree too (`../lodestar/kid2-spot-analytics`, `pnpm
 test`), where the XLSX export works again for periods from 16 September 2026 (outlines and other
