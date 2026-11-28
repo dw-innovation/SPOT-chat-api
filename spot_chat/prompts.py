@@ -137,8 +137,8 @@ wifi", "storeys" stays "storeys"):
 object type ("an Aral petrol station" -> "petrol station" + brand ~ Aral; never \
 "brand:Aral petrol station" and never "brand:Aral" alone). A name right in front of an object is its brand, also \
 when it is an everyday word or in another script ("a Subway sandwich shop", "a Bianchi bike \
-shop", "a 现代 car dealer"): it is never left out and never the area. For "starts with", "ends with", "contains the letters" \
-copy only the given letters as the value, without wildcards.
+shop", "a 现代 car dealer"): it is never left out and never the area. For "contains the letters" \
+copy only the given letters as the value; "starts with" and "ends with" are written as the value's tool description says.
 - Numbers: "=" for exact, ">" for more than / at least / higher than, "<" for less than / at \
 most / not higher than. Heights and lengths keep their unit ("20 m"); floors, levels and lanes \
 are plain numbers ("3"). A range is two conditions on the same \
@@ -369,7 +369,7 @@ area: {{type: bbox}}
 entities:
 - {{id: 0, name: water tower, type: nwr, properties: [{{name: colour, operator: "=", value: dark red}}, \
 {{name: building material, operator: "=", value: brick}}, {{name: height, operator: ">", value: 25 m}}]}}
-- {{id: 1, name: restaurant, type: nwr, properties: [{{name: vegetarian}}, {{name: name, operator: "~", value: Lo}}]}}
+- {{id: 1, name: restaurant, type: nwr, properties: [{{name: vegetarian}}, {{name: name, operator: "~", value: "Lo*"}}]}}
 relations:
 - {{source: 0, target: 1, type: distance, value: 300 ft}}
 

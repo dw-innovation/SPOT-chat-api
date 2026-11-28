@@ -73,7 +73,12 @@ PROPERTY_SCHEMA = {
         "value": {
             "type": "string",
             "description": "Only if the feature has a value, e.g. 'red', 'glass', '20 m', 'Aral'. "
-                           "Leave out for plain features like 'outdoor seating'.",
+                           "Leave out for plain features like 'outdoor seating'. For a name, brand or "
+                           "street name that the user says starts with / ends with some letters, write "
+                           "them with one '*' at that end ('Lo*' starts with Lo, '*bahnhof' ends with "
+                           "bahnhof); otherwise only the letters, no '*'. A name is also read in the "
+                           "object's other names and languages, and 'ae'/'ä', 'oe'/'ö', 'ue'/'ü', "
+                           "'ss'/'ß' are the same: give it as the user wrote it.",
         },
     },
     "required": ["name"],

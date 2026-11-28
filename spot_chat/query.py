@@ -128,7 +128,7 @@ def normalize_property(raw) -> dict:
         return {"name": name}
     if key in TEXT_PROPERTIES:
         operator = "~"
-        value = value.strip("*").strip()          # "starts with Zren*" -> "Zren"
+        value = text_value(value)                 # "Zren*" starts with, "*Zren" ends with, "*Zren*" -> "Zren"
     elif operator is None:
         operator = "="
     if operator not in OPERATORS:
@@ -138,6 +138,33 @@ def normalize_property(raw) -> dict:
     if key not in TEXT_PROPERTIES and looks_like_distance(value):
         value = normalize_distance(value)         # "20 meters" -> "20 m"
     return {"name": name, "operator": operator, "value": value}
+
+
+def text_value(value: str) -> str:
+    """A text value as SPOT's query API reads it (CAP-c5): one "*" at the end means "starts with", one at the
+    start "ends with"; a "*" on both sides, or in the middle, is just "contains" the letters, so "*Zren*" is
+    "Zren". Only the letters stay otherwise."""
+    text = value.strip()
+    core = text.strip("*").strip()
+    if not core:
+        return text
+    starts, ends = text.endswith("*"), text.startswith("*")
+    if starts and not ends:
+        return core + "*"
+    if ends and not starts:
+        return "*" + core
+    return core
+
+
+def plain_text_values(query: dict) -> dict:
+    """A copy of the query with every text value as the letters alone ("Zren*" -> "Zren"): the official
+    benchmark's gold writes "starts with" and "ends with" as the plain value, so its scorer reads this form."""
+    out = copy.deepcopy(query)
+    for entity in out.get("entities", []):
+        for prop in entity.get("properties", []):
+            if prop.get("operator") == "~" and isinstance(prop.get("value"), str):
+                prop["value"] = prop["value"].strip("*").strip() or prop["value"]
+    return out
 
 
 def _apply_property_spec(spec, name: str, operator, value) -> dict:
@@ -157,7 +184,7 @@ def _apply_property_spec(spec, name: str, operator, value) -> dict:
             value = normalize_distance(value)     # "20 meters" -> "20 m"
         return {"name": name, "operator": operator, "value": value}
     if spec.operator == "~":
-        value = value.strip("*").strip()          # "starts with Zren*" -> "Zren"
+        value = text_value(value)                 # "Zren*" starts with, "*Zren" ends with, "*Zren*" -> "Zren"
     if spec.is_colour:
         value = value.lower()
     return {"name": name, "operator": spec.operator, "value": value}

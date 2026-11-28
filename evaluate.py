@@ -26,7 +26,7 @@ from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
 from spot_chat.compare import compare
 from spot_chat.config import ENV_FILE, load_settings, make_client
 from spot_chat.descriptors import get_descriptors
-from spot_chat.query import empty_query, to_export, to_yaml
+from spot_chat.query import empty_query, plain_text_values, to_export, to_yaml
 
 ASPECTS = ["area", "entity_count", "entity_names", "entity_bundles", "entity_types", "properties",
            "relation_structure", "relations", "exact", "exact_literal"]
@@ -45,7 +45,8 @@ def benchmark_yaml(query: dict) -> str:
     """YAML in the format of SPOT's benchmarking JSONL files (keys sorted); "" if no query was built."""
     if not query["entities"]:
         return ""
-    return yaml.safe_dump(to_export(query), sort_keys=True, allow_unicode=True, width=1000)
+    # the gold writes "starts with" and "ends with" as the plain value, so the scorer reads "Zren*" as "Zren"
+    return yaml.safe_dump(to_export(plain_text_values(query)), sort_keys=True, allow_unicode=True, width=1000)
 
 
 NUDGE = ("Build the query now with new_query, using your best interpretation of my request. "

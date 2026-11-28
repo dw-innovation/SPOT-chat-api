@@ -283,6 +283,12 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    as its construction material ("glass containers" -> container, material glass) brings the
    candidates for the user's whole phrase, since such a word often says what a container, bin or
    bank collects (CAP-c2).
+   A name, brand or street name the user says starts with or ends with some letters is written
+   with one `*` at that end (`Lo*`, `*bahnhof`; the value's tool description says so), which the
+   query API reads as starts with / ends with (CAP-c5; it also reads a name in the object's other
+   names, `alt_name` and `name:<language>`, and ae/ä, oe/ö, ue/ü, ss/ß as one). `evaluate.py`
+   writes the plain letters to the official benchmark's JSONL, because its gold writes "starts
+   with" as the plain value.
 5. The model fixes what the tools reported, then answers in one or two sentences. An empty answer
    (no tool call and no text) before anything changed is asked for once more.
 6. A new search is compared with the message once (`spot_chat/coverage.py`): a distance, height
