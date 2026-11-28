@@ -305,7 +305,8 @@ goes to the OSM query API (`/validate-spot-query`, then `/run-spot-query`). Two 
 - A name the tag search has nothing for fails the conversion with a 400 after `/chat` has
   answered, and the turn is lost. This API does not refuse such a name. It only tells the
   model when it does not find one: object names in its local table or the tag search, property
-  names in its local table (`data/SPOT_OSM-tag-bundles.xlsx`), which can differ from what the
+  names in its local table (`data/SPOT_OSM-tag-bundles.csv`, a copy of the tag list the tag search
+  is filled from, `scripts/tag_list.py`), which can differ from what the
   tag search returns.
 - `/validate` here and `/validate-spot-query` there check different things. Ours checks the
   chat query (names, distances, at most 5 objects, ids) and normalises it. Theirs checks the

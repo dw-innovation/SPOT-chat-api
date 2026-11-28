@@ -1,6 +1,7 @@
 """SPOT's descriptor tables: object names, property names and colours.
 
-Loaded from data/SPOT_OSM-tag-bundles.xlsx (or SPOT_BUNDLES_PATH) and
+Loaded from data/SPOT_OSM-tag-bundles.csv (or SPOT_BUNDLES_PATH, a .csv or .xlsx), a copy of the
+one tag list (the tag search repository's datasets/SPOT_OSM-tag-bundles.csv, scripts/tag_list.py), and
 data/spot_colours.csv (or SPOT_COLOURS_PATH). They are used to
 - list the known properties and their value types in the prompt,
 - enforce property value types in the tools,
@@ -218,13 +219,24 @@ class Descriptors:
 
     # ----- loading --------------------------------------------------------- #
 
-    @classmethod
-    def load(cls, bundles_path: Path, colours_path: Path | None = None) -> "Descriptors":
+    @staticmethod
+    def _bundle_rows(bundles_path: Path):
+        """The bundle table's header and rows: a .csv (the tag list's own form, UTF-8) or an .xlsx."""
+        if Path(bundles_path).suffix.lower() == ".csv":
+            with open(bundles_path, newline="", encoding="utf-8-sig") as handle:
+                rows = list(csv.reader(handle))
+            return rows[0] if rows else [], rows[1:]
         from openpyxl import load_workbook
 
         workbook = load_workbook(bundles_path, read_only=True, data_only=True)
-        rows = workbook.worksheets[0].iter_rows(values_only=True)
-        column = {str(h).strip(): i for i, h in enumerate(next(rows)) if h}
+        rows = list(workbook.worksheets[0].iter_rows(values_only=True))
+        workbook.close()
+        return (rows[0] if rows else []), rows[1:]
+
+    @classmethod
+    def load(cls, bundles_path: Path, colours_path: Path | None = None) -> "Descriptors":
+        header, rows = cls._bundle_rows(bundles_path)
+        column = {str(h).strip(): i for i, h in enumerate(header) if h}
         entities, entity_display, properties = {}, {}, {}
         for bundle, row in enumerate(rows):
             names = [d.strip() for d in str(row[column["descriptors"]] or "").split("|") if d.strip()]
@@ -242,7 +254,6 @@ class Descriptors:
                 for name in names:            # "(building) colour" is also "building colour"
                     if "(" in name:
                         properties.setdefault(norm(re.sub(r"[()]", "", name)), spec)
-        workbook.close()
 
         colours, colour_display = {}, {}
         if colours_path and Path(colours_path).exists():
@@ -539,7 +550,7 @@ def notes_for(query: dict, message: str | None = None) -> list[str]:
 
 @lru_cache(maxsize=1)
 def get_descriptors() -> Descriptors | None:
-    bundles = Path(os.getenv("SPOT_BUNDLES_PATH", DATA_DIR / "SPOT_OSM-tag-bundles.xlsx"))
+    bundles = Path(os.getenv("SPOT_BUNDLES_PATH", DATA_DIR / "SPOT_OSM-tag-bundles.csv"))
     colours = Path(os.getenv("SPOT_COLOURS_PATH", DATA_DIR / "spot_colours.csv"))
     if not bundles.exists():
         print(f"Descriptor table not found at {bundles}; name checks are disabled.")
