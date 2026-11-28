@@ -283,6 +283,12 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    order is left out of the notes, the hint and `tag_candidates` (M5); `SPOT_DATA_MARKS=on` also
    marks the names and answers in the notes as data (off: the marks made the model follow an order
    inside a name more often). A material word in front of an object that the model kept
+   The request may carry `search_result` (CAP-c15): what the client's last search of the query found
+   (status, counts, a cut at the map's limit, a large area's counts and reason, up to five names and
+   addresses). `spot_chat/results.py` turns it into one note at the end of that turn's user message, so
+   the chat answers "how many", "where" and "why nothing" from it; examples that read like an order are
+   left out, the model is told not to invent results and not to change the query unprompted, and it is
+   never logged. Without it the turn is exactly as before.
    as its construction material ("glass containers" -> container, material glass) brings the
    candidates for the user's whole phrase, since such a word often says what a container, bin or
    bank collects (CAP-c2).
