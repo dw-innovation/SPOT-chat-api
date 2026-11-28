@@ -60,6 +60,14 @@ def test_remote_exact_descriptor_and_empty_results(monkeypatch):
     assert len(notes) == 1 and "finds nothing" in notes[0] and "tell the user" in notes[0]
 
 
+def test_a_word_the_tag_search_cannot_place_may_be_another_language(monkeypatch):
+    # TS4: the tag search says "no match" for an everyday word in another language too; the note asks
+    # for SPOT's English word, and still for the user's spelling of a brand or name
+    with_remote(monkeypatch, {"zzqx": ()})
+    [note] = descriptors_module.notes_for({"entities": [{"id": 0, "name": "zzqx", "type": "nwr"}]})
+    assert "another language" in note and "English" in note and "brand:" in note
+
+
 def test_known_names_and_brands_skip_the_api(monkeypatch):
     fake = with_remote(monkeypatch, {})
     descriptors_module.notes_for({"entities": [

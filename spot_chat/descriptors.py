@@ -173,6 +173,12 @@ KEEP_HINT = ("If '{name}' is the user's own word for the object (typos fixed, si
              "as it is. Change it only to fix a typo, or if the user did not write it; a cuisine, "
              "religion, material or colour in front of the object becomes a property.")
 
+# The tag search answers "no match" for a word it cannot place (TS4, Lodestar session 26), also for an
+# everyday word in another language, which the English descriptors miss: the model then writes SPOT's
+# English word for the object instead of keeping a word SPOT cannot search for.
+OTHER_LANGUAGE_HINT = ("If it is an everyday word in another language (not a name), write SPOT's English "
+                       "word for that object instead (for example 'Bäckerei' -> 'bakery').")
+
 BRAND_HINT = ("If these words are a brand, a chain or the name of one particular place, use "
               "'brand:<name>' as the entity name instead, in the user's spelling and script "
               "(never translate it).")
@@ -511,8 +517,8 @@ def remote_entity_note(name: str, label: str, matches) -> str | None:
         return None                                   # exact descriptor (maybe newer than our table)
     if not matches:
         return (f"{label} name '{name}' is not a SPOT descriptor and SPOT's tag search finds "
-                "nothing for it. " + BRAND_HINT + " Otherwise keep it, but tell the user that "
-                "SPOT may not know this object.")
+                "nothing for it. " + OTHER_LANGUAGE_HINT + " " + BRAND_HINT + " Otherwise keep it, "
+                "but tell the user that SPOT may not know this object.")
     readings = "; ".join(
         f"'{m.name}' (same as: {', '.join(d for d in m.descriptors[:4] if norm(d) != norm(m.name))})"
         for m in matches[:3]
