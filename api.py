@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import json
+import dataclasses
 import logging
 import os
 import threading
@@ -40,6 +41,13 @@ from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_
 from spot_chat.tag_search import get_tag_search
 
 settings = load_settings()
+# Fail fast (session 23): the API ends a turn after TURN_TIMEOUT_DEFAULT seconds (a 504) unless
+# LLM_TURN_TIMEOUT says otherwise ("0" switches it off), below the frontend's 50 s abort and its 60 s
+# limit. While a limit is set, a failed model call is not retried (it would run past it). The
+# command-line tools and the benchmark keep their own default (no limit).
+TURN_TIMEOUT_DEFAULT = 45.0
+if not os.getenv("LLM_TURN_TIMEOUT", "").strip():
+    settings = dataclasses.replace(settings, turn_timeout=TURN_TIMEOUT_DEFAULT)
 client = make_client(settings)
 API_KEY = os.getenv("SPOT_API_KEY", "").strip()          # optional; unset means open
 CORS_ORIGINS = [o.strip() for o in os.getenv("SPOT_CORS_ORIGINS", "*").split(",") if o.strip()]

@@ -108,7 +108,7 @@ Copy `.env.example` to `.env` and fill it in.
 | `LLM_MAX_TOOL_ROUNDS` | Tool-call rounds per message (default `8`). |
 | `LLM_TIMEOUT` | Request timeout in seconds (default `120`). |
 | `LLM_NO_CACHE` | `1` asks a LiteLLM proxy for a fresh answer instead of a stored one (also `--no-cache` on `evaluate.py` and `run_testsets.py`). Use it for test runs: with the cache, a repeated run returns the first run's answers. Leave unset for servers that reject unknown fields. |
-| `LLM_TURN_TIMEOUT` | Limit in seconds for a whole chat turn, all tool rounds together (default off). The API answers 504 when it is reached. While it is set, failed model calls are not retried automatically. |
+| `LLM_TURN_TIMEOUT` | Limit in seconds for a whole chat turn, all tool rounds together. The API default is 45 (below the frontend's 50 s abort), `0` switches it off; the command-line tools have no limit unless set. The API answers 504 when it is reached. While it is set, failed model calls are not retried automatically. |
 
 ### SPOT tables & services
 
