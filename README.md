@@ -479,9 +479,10 @@ The workflow `.github/workflows/bench.yml` runs `./bench offline --repo Spot-Cha
 fixes and the chat API's checks) once `kid2-spot-benchmark` is on GitHub; until then it only says
 that it waits.
 
-The local stack (PostGIS with Köln and North Macedonia, `osm_full` with all tags by default, the
-tag search, the query API, the central NLP and this chat API, each built from its `lodestar`
-checkout) is its `e2e/stack.sh up|down`; data and outputs go to `data/work/` here (`e2e/runs/`,
+The local stack (PostGIS with Köln and North Macedonia, `osm_full` by default: the whole OSM data with
+all tags, loaded by the benchmark's own loader `stack/loader`, whose README holds the data contract the
+query API reads; the tag search, the query API, the central NLP and this chat API, each built
+from its `lodestar` checkout) is its `e2e/stack.sh up|down`; data and outputs go to `data/work/` here (`e2e/runs/`,
 `bench/`), and the chat container reads `LLM_*` from this `.env`. The summary gives a status per
 layer (data, tag list, query model, services, end to end, dialogues, real prompts), the figures
 against the baseline with the noise band and the failing cases with the hop where they broke; the
