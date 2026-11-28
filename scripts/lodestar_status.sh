@@ -17,6 +17,7 @@ repos=(
   "$root/kid2-spot-osm-query-api"
   "$root/kid2-spot-osm-tag-search-api"
   "$root/SPOT-osm2pgsql-docker"
+  "$root/SPOT-osm-editor"
 )
 
 status=0
