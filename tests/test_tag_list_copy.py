@@ -38,13 +38,21 @@ def test_a_csv_table_gives_names_and_properties(tmp_path):
     assert "height" in table.properties
 
 
-def test_the_csv_copy_gives_the_same_tables_as_the_old_spreadsheet():
-    pytest.importorskip("openpyxl")
-    old = DATA_DIR / "SPOT_OSM-tag-bundles.xlsx"
-    if not old.exists():
-        pytest.skip("no spreadsheet")
-    a, b = Descriptors.load(old), Descriptors.load(DATA_DIR / "SPOT_OSM-tag-bundles.csv")
-    assert a.entity_display == b.entity_display
+def test_the_csv_copy_gives_the_same_tables_as_a_spreadsheet_of_it(tmp_path):
+    # The CSV is read as the spreadsheet was. Until session 24 the list had the old spreadsheet's
+    # content, so the two files were compared; the list has changed since (session 24's bundles),
+    # so the copy is compared with a spreadsheet written from itself.
+    openpyxl = pytest.importorskip("openpyxl")
+    import csv
+    copy = DATA_DIR / "SPOT_OSM-tag-bundles.csv"
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "SPOT_OSM-tag-bundles"
+    for row in csv.reader(copy.open(encoding="utf-8")):
+        sheet.append([cell if cell != "" else None for cell in row])
+    book.save(tmp_path / "list.xlsx")
+    a, b = Descriptors.load(tmp_path / "list.xlsx"), Descriptors.load(copy)
+    assert a.entity_display == b.entity_display and len(a.entity_display) > 8000
     assert {k: repr(v) for k, v in a.properties.items()} == {k: repr(v) for k, v in b.properties.items()}
 
 
