@@ -447,6 +447,19 @@ python -m bundle_lab.index down                   # stop the lab's containers
   python -m bundle_lab.search_exp report         # search_exp.xlsx + the team's search_proposals.md
   python -m bundle_lab.search_exp check-api --fusion norm --weight 0.2 --unit bundle   # patched API = emulation?
   ```
+- `tagsearch_tune` measures the tag search's scoring on the tag list itself (Lodestar session 26):
+  today's query against S1 (normalised fusion per bundle) at several weights, three analyzer
+  variants (TS14), two models (S2), with the scores kept, and picks a "no match" threshold on S1's
+  0-1 scale (TS4): the highest that keeps every descriptor's own bundle and 99% of the right first
+  answers of the dev part, against the "no match" phrases (the logs' `not_osm` phrases and invented
+  words, `retrieval/negatives.jsonl`). `api` scores a running tag search on the same phrases:
+
+  ```bash
+  python -m bundle_lab.tagsearch_tune negatives     # once
+  python -m bundle_lab.tagsearch_tune run           # every variant (data/work/session26/tune_list.json)
+  python -m bundle_lab.tagsearch_tune calibrate     # the threshold per variant
+  python -m bundle_lab.tagsearch_tune api --url http://127.0.0.1:5810/search_osm_tag_v2 --name s26_norm
+  ```
 - `team` writes the package for the team to `data/work/bundles/team/`: the change list with an
   empty `team_decision` and the sheets "How to decide", "summary", "drops" and "depends_on", the
   candidate sheet, the import and search proposals, the trial's figures and a one-page README on
