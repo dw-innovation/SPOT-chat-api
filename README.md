@@ -689,3 +689,15 @@ Licensed under [AGPLv3](./LICENSE).
   filters. The rules are a note of the user turn that appears only when the message has such wording
   (`prompts.shape_hint`), not part of the tools or the system prompt. "On the same street" and "facing" stay a limit
   (`arrangement`); the `alternatives` limit is gone.
+
+## Finer spatial terms (CAP-c8 to CAP-c14)
+
+- A part of a named area ("in the north of Hamburg", "the centre of Lyon": `part`), a compass direction ("a pharmacy
+  north of a church": the table term sets `direction`), a size ("parks bigger than 2 ha": `size`), counts ("with at
+  least 3 cafes within 200 m": `min_count` / `max_count`), the biggest or nearest n ("the 3 longest streets", "the
+  pharmacy nearest to the station": `top`), absence and a minimum distance ("with no nightclub nearby", "at least 2 km
+  from a motorway", "between 200 and 500 m from": `negate`, `min_value`). The query API does the work (imr.v2 optional
+  fields, its README). The fields are in the tools' schemas and the rules in a user-turn note only when the message has
+  such wording (`prompts.terms_wanted`, `terms_hint`; `tools.tool_specs(extended=True)`), so every other message sees the
+  tools and the prompt it saw before. "Left of", "behind", "in front of", the outskirts of a place, "at least X apart" for
+  a cluster and rankings other than size and distance (the tallest, the most) stay limits.

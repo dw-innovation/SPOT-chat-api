@@ -46,7 +46,13 @@ def benchmark_yaml(query: dict) -> str:
     if not query["entities"]:
         return ""
     # the gold writes "starts with" and "ends with" as the plain value, so the scorer reads "Zren*" as "Zren"
-    return yaml.safe_dump(to_export(plain_text_values(query)), sort_keys=True, allow_unicode=True, width=1000)
+    exported = to_export(plain_text_values(query))
+    for entity in exported["entities"]:
+        # the official scorer compares an entity's keys as plain values and fails on the dicts of the finer terms
+        # (CAP-c10, CAP-c13); the gold has none of them, so they are left out of what it reads
+        entity.pop("size", None)
+        entity.pop("top", None)
+    return yaml.safe_dump(exported, sort_keys=True, allow_unicode=True, width=1000)
 
 
 NUDGE = ("Build the query now with new_query, using your best interpretation of my request. "

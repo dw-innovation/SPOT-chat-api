@@ -192,3 +192,11 @@ def test_renumbering_keeps_the_nearest_pointing_right():
     query["entities"].reverse()
     renumber(query)
     assert query["entities"][1]["top"]["to"] == 0
+
+
+def test_the_official_scorer_does_not_get_the_dicts_of_size_and_top():
+    from evaluate import benchmark_yaml
+    query = build_query({"type": "bbox"}, [{"name": "park", "size": {"min_area": "1 ha"}, "top": {"n": 2, "by": "area"}}], [])
+    text = benchmark_yaml(query)
+    assert "top" not in text and "size" not in text and "park" in text
+    assert "to_export" and "size" in to_yaml(query)             # the chat's own export keeps them
