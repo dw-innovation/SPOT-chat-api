@@ -109,3 +109,27 @@ def test_split_verdict_reads_dev_sentences_only():
     table.loc[0, "candidate entities"] = 0.5
     assert trial.split_verdict(table, (3, 3)).startswith("drop: a split")
     assert trial.split_verdict(table.iloc[0:0], (3, 3)).startswith("keep: a split; no benchmark")
+
+
+def test_the_tag_list_csv_and_a_verdict_column_of_its_own(tmp_path):
+    # Session 24 (Lodestar): the rows a later judgment keeps, applied to the tag list (a CSV read as text).
+    sheet = tmp_path / "list.csv"
+    sheet.write_text("index,descriptors,area/point,core/prop,tags\n"
+                     "a,pub|bar,point,core,amenity=pub\n"
+                     "b,café|coffee shop,,core,amenity=cafe\n", encoding="utf-8")
+    path = tmp_path / "changes.xlsx"
+    rows = ROWS.to_dict(orient="records")
+    changes.write_changes(rows, "", path)
+    listed = pd.read_excel(path, sheet_name="changes", dtype=str, keep_default_na=False)
+    listed["rejudged"] = ["keep", "drop", "keep: a new bundle", ""]
+    with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        listed.to_excel(writer, sheet_name="changes", index=False)
+    out = tmp_path / "out.xlsx"
+    result = apply.build(out, sheet, path, rows="keep", verdict_column="rejudged")
+    assert result.applied == ["L1", "G2"]
+    written = pd.read_excel(out, dtype=str, keep_default_na=False)
+    assert list(written.columns) == ["index", "descriptors", "area/point", "core/prop", "tags"]
+    assert written.loc[0, "descriptors"] == "pub|cocktail bar" and written.loc[1, "area/point"] == ""
+    assert written.loc[2, "tags"] == "shop=tea" and len(written) == 3
+    with pytest.raises(ValueError, match="no column"):
+        apply.build(out, sheet, path, rows="keep", verdict_column="nowhere")

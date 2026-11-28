@@ -4,12 +4,19 @@
     python -m bundle_lab.apply --rows keep --out data/work/bundles/candidates/keep.xlsx   # rows the trial kept
     python -m bundle_lab.apply --rows all --out x.xlsx [--kind new_core ...] [--without-import]
                                [--exclude G012 L003] [--skip-stale] [--sheet base.xlsx] [--changes changes.xlsx]
+    python -m bundle_lab.apply --rows keep --verdict-column rejudged --sheet <tag list.csv> --out x.xlsx
+
+`--sheet` may be the tag list itself (the tag search's `datasets/SPOT_OSM-tag-bundles.csv`, read as
+text, nothing guessed); the output is then an .xlsx with the list's columns, which the tag search's
+`python -m app.search_engine.bundle_sheet --from-xlsx x.xlsx` turns back into the list in its
+standard form, through its checks.
 
 Rows come from `data/work/bundles/changes.xlsx` (see `bundle_lab.changes` for what each kind does)
 and are applied in list order to a copy of the sheet (default: the base sheet), removals and
 merges last. Selection:
 - `--rows accept` (default): rows whose `team_decision` starts with "accept" (any case);
-- `--rows keep`: rows whose `trial_verdict` starts with "keep" (session 7's trial);
+- `--rows keep`: rows whose `trial_verdict` starts with "keep" (session 7's trial), or whose
+  `--verdict-column` does (a later judgment kept beside the trial's);
 - `--rows all`: every row;
 - then `--kind` keeps only these kinds, `--without-import` leaves out rows with a `needs_import`
   entry (keys the documented import does not keep), `--exclude` leaves out row ids.
@@ -51,12 +58,14 @@ def is_yes(value, word: str) -> bool:
 
 
 def select(changes: pd.DataFrame, rows: str = "accept", kinds=None, without_import: bool = False,
-           exclude=()) -> pd.DataFrame:
+           exclude=(), verdict_column: str = "trial_verdict") -> pd.DataFrame:
     """The rows to apply, in list order."""
     if rows == "accept":
         changes = changes[changes["team_decision"].map(lambda v: is_yes(v, "accept"))]
     elif rows == "keep":
-        changes = changes[changes["trial_verdict"].map(lambda v: is_yes(v, "keep"))]
+        if verdict_column not in changes.columns:
+            raise ValueError(f"the change list has no column {verdict_column!r}")
+        changes = changes[changes[verdict_column].map(lambda v: is_yes(v, "keep"))]
     elif rows != "all":
         raise ValueError(f"--rows must be accept, keep or all, not {rows!r}")
     if kinds:
@@ -108,10 +117,23 @@ def write_sheet(df: pd.DataFrame, out) -> None:
     df.to_excel(out, index=False, sheet_name=SHEET_NAME)
 
 
+def read_sheet(sheet) -> pd.DataFrame:
+    """A bundle sheet: .xlsx, or a .csv such as the tag list, read as text (no number or NaN guessing)."""
+    if str(sheet).lower().endswith(".csv"):
+        return pd.read_csv(sheet, dtype=str, keep_default_na=False, encoding="utf-8")
+    return pd.read_excel(sheet)
+
+
 def build(out, sheet=BASE_SHEET, changes_path=CHANGES_XLSX, rows: str = "accept", kinds=None,
-          without_import: bool = False, exclude=(), skip_stale: bool = False) -> Applied:
-    base = pd.read_excel(sheet)
-    chosen = select(read_changes(changes_path), rows, kinds, without_import, exclude)
+          without_import: bool = False, exclude=(), skip_stale: bool = False,
+          verdict_column: str = "trial_verdict") -> Applied:
+    base = read_sheet(sheet)
+    listed = read_changes(changes_path)
+    if verdict_column not in listed.columns:                     # a column beside the change list's own
+        extra = pd.read_excel(changes_path, sheet_name="changes", dtype=str, keep_default_na=False)
+        if verdict_column in extra.columns:
+            listed[verdict_column] = extra[verdict_column].values
+    chosen = select(listed, rows, kinds, without_import, exclude, verdict_column)
     result = apply_selected(base, chosen.to_dict(orient="records"), skip_stale)
     write_sheet(result.sheet, out)
     return result
@@ -127,9 +149,11 @@ def main() -> None:
     parser.add_argument("--without-import", action="store_true", help="leave out rows with a needs_import entry")
     parser.add_argument("--exclude", nargs="*", default=[], help="row ids to leave out")
     parser.add_argument("--skip-stale", action="store_true", help="leave out rows that no longer apply")
+    parser.add_argument("--verdict-column", default="trial_verdict",
+                        help="with --rows keep: the column whose 'keep' selects a row")
     args = parser.parse_args()
     result = build(args.out, args.sheet, args.changes, args.rows, args.kind, args.without_import, args.exclude,
-                   args.skip_stale)
+                   args.skip_stale, args.verdict_column)
     print(f"{len(result.applied)} rows applied, {len(result.skipped)} left out as stale; "
           f"{len(result.sheet)} bundles, written to {args.out}")
     for rid, reason in result.skipped:
