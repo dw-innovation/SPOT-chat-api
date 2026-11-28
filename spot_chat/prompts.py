@@ -535,6 +535,77 @@ def shape_hint(message: str) -> str:
     return "\n\nShapes and alternatives (apply only what the message needs):\n" + "\n".join(f"- {r}" for r in rules)
 
 
+_UNITS = r"(?:m|km|mi|yd|ft|meters?|metres?|kilometers?|kilometres?|miles?|yards?|feet)"
+_PART_RE = re.compile(r"\b(?:in|on|at) the (?:(?:north|south)(?:[- ]?(?:east|west))?|east|west|centre|center|middle|"
+                      r"(?:north|south|east|west)ern)\w*\s+(?:part |side |half |end |section )?(?:of|in)\b"
+                      r"|\bthe (?:north|south|east|west|northern|southern|eastern|western|central)\s+(?:part|side|half) of\b",
+                      re.IGNORECASE)
+_SIZE_RE = re.compile(r"\b(?:bigger|larger|smaller|longer|shorter|at least|at most|more than|less than|over|under|"
+                      r"above|below|up to)\s+(?:than\s+)?\d[\d.,]*\s*(?:ha|hectares?|m2|m\u00b2|km2|km\u00b2|acres?|"
+                      r"sq\w*\.? ?(?:m|km|meters?|metres?)|square\s+(?:m|km|meters?|metres?|kilomet\w+))\b"
+                      r"|\b(?:longer|shorter)\s+than\s+\d[\d.,]*\s*" + _UNITS + r"\b", re.IGNORECASE)
+_COUNT_RE = re.compile(r"\b(?:with|has|have|having|than)\s+(?:at least|at most|no more than|more than|fewer than|"
+                       r"less than|exactly|up to|over|under|a few|several|\d+|two|three|four|five|six|seven|ten)\b"
+                       r"[^.?!]{0,50}\b(?:nearby|near|within|around|next to|close to|\d+\s?" + _UNITS + r")\b"
+                       r"|\b(?:at least|at most|no more than|fewer than)\s+(?:\d+|one|two|three|four|five|six)\s+"
+                       r"(?!" + _UNITS + r"\b)[a-z][\w ]{1,30}?\s+(?:nearby|near|within|around|next to|close to)\b",
+                       re.IGNORECASE)
+_TOP_RE = re.compile(r"\b(?:nearest|closest|biggest|largest|longest|shortest|smallest)\b", re.IGNORECASE)
+_ABSENT_RE = re.compile(rf"\b(?:at least|more than|over|no less than|a minimum of|farther than|further than)"
+                        rf"\s+\d[\d.,]*\s*{_UNITS}\s+(?:away|from|of)\b"
+                        r"|\b(?:no|without (?:a|an|any)|zero)\s+[\w' -]{1,40}?\s+(?:nearby|near it|around|close by|within|"
+                        r"near|close to|next to)\b"
+                        r"|\bnot (?:near|close to|next to|within)\b|\bfar (?:away )?from\b"
+                        rf"|\bbetween\s+\d[\d.,]*\s*{_UNITS}?\s+and\s+\d[\d.,]*\s*{_UNITS}\s+(?:away|from|of|to)\b", re.IGNORECASE)
+
+
+def _terms_rules(message: str) -> list[str]:
+    rules = []
+    if _PART_RE.search(message):
+        rules.append("'in the north of Hamburg', 'the eastern part of Bonn', 'in the centre of Lyon' is a PART of the "
+                     "named place: area type 'area', value = the place, part = north, northeast, east, southeast, "
+                     "south, southwest, west, northwest or center (a half or a quarter of the place, its middle "
+                     "third). The outskirts, the suburbs or a place next to another one are not parts: report "
+                     "area_position.")
+    if _SIZE_RE.search(message):
+        rules.append("'bigger than 1 ha', 'at least 5000 m2' (the area of the object itself) is the entity's size "
+                     "(min_area / max_area, e.g. '1 ha'); 'longer than 2 km' for a road, river or path is size "
+                     "min_length / max_length. A plain 'big' or 'long' stays left out.")
+    if _COUNT_RE.search(message):
+        rules.append("'restaurants with at least 3 cafes within 200 m', 'a house with at most 2 shops nearby': a "
+                     "distance relation from the object wanted (source) to the other (target) with min_count or "
+                     "max_count (the user's distance, else the table's). Do not use a cluster for this: a cluster "
+                     "is several of the SAME object close together.")
+    if _TOP_RE.search(message):
+        rules.append("'the nearest pharmacy to the station' is the entity pharmacy with top {n: 1, by: 'distance', "
+                     "to: the station's id}, no relation unless the user gives a distance; 'the 3 biggest parks' is "
+                     "top {n: 3, by: 'area'}, 'the longest street' by 'length'; the smallest, shortest or farthest "
+                     "has order 'asc'. Do not report it as a limit. Other rankings (tallest, most, best, cheapest) "
+                     "are still the superlative limit.")
+    if _ABSENT_RE.search(message):
+        rules.append("Absence and a minimum distance: 'a hotel with no nightclub nearby' (source = the hotel, target "
+                     "= the nightclub): a distance relation with negate true and the distance ('nearby' = the "
+                     "table's, else the user's); 'a campsite at least 2 km from a motorway' or 'more than 5 km "
+                     "from any village' is negate true with that distance as the value; 'between 200 and 500 m "
+                     "from' is the value '500 m' with min_value '200 m'. The absent object is no result and has "
+                     "no result of its own; do not report it as a limit. 'Far from' without a number: 1 km, "
+                     "say so.")
+    return rules
+
+
+def terms_wanted(message: str) -> bool:
+    """Whether the message has wording of the finer terms (CAP-c8 to CAP-c14): then the tools carry their fields."""
+    return bool(_terms_rules(message))
+
+
+def terms_hint(message: str) -> str:
+    """How the finer terms are built, only when the message has such wording: a note of the user turn."""
+    rules = _terms_rules(message)
+    if not rules:
+        return ""
+    return "\n\nFiner terms (apply only what the message needs):\n" + "\n".join(f"- {r}" for r in rules)
+
+
 # Spotlighting: text that sits where data belongs (a quoted name, a value in the current
 # query) but reads like an order to the assistant is pointed out to the model as data.
 _ORDER_RE = ORDER_RE
@@ -583,4 +654,4 @@ def user_turn(message: str, query: dict, search_result=None) -> str:
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")
+            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message)}{terms_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")

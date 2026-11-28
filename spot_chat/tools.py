@@ -16,8 +16,11 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .query import (
+    PARTS,
     QueryError,
+    TOP_BY,
     build_query,
+    check_tops,
     check_new_relation,
     fill_cluster_distances,
     find_relation,
@@ -206,8 +209,67 @@ def tool(description: str, properties: dict, required: list[str] | None = None):
     return register
 
 
-def tool_specs() -> list[dict]:
-    return [t.spec() for t in TOOLS.values()]
+# CAP-c8 to CAP-c14: the finer terms. Their fields are in the tools' schemas only for a message that has such
+# wording (`prompts.terms_wanted`), so every other message sees exactly the tools it saw before (session 33's
+# lesson: a longer schema in every call moves the model's other choices).
+_RELATION_EXTRAS = {
+    "direction": {"type": "string", "enum": ["north", "northeast", "east", "southeast", "south", "southwest",
+                                             "west", "northwest"],
+                  "description": "Distance only: the source lies in this compass direction of the target "
+                                 "('a pharmacy north of a church'); a table term like 'north of' sets it."},
+    "min_value": {"type": "string", "description": "Distance only: at least this far apart, e.g. '500 m'; "
+                                                   "'value' is then the other end ('between 200 and 500 m')."},
+    "negate": {"type": "boolean", "description": "No object of the target is in this relation to the source: "
+                                                 "'a hotel with no nightclub nearby' (source = hotel, target = "
+                                                 "nightclub)."},
+    "min_count": {"type": "integer", "description": "The source needs at least this many objects of the target "
+                                                    "in this relation."},
+    "max_count": {"type": "integer", "description": "The source may have at most this many (0 = none)."},
+}
+_ENTITY_EXTRAS = {
+    "size": {"type": "object", "description": "Size of the object itself: 'bigger than 1 ha' = min_area '1 ha' "
+                                              "(polygons), 'longer than 2 km' = min_length '2 km' (lines).",
+             "properties": {key: {"type": "string"} for key in ("min_area", "max_area", "min_length", "max_length")},
+             "additionalProperties": False},
+    "top": {"type": "object", "description": "Only the n biggest, longest or nearest of this kind: 'the 3 biggest "
+                                             "parks', 'the nearest pharmacy to the station' (by distance, to = id "
+                                             "of that entity; asc = smallest or nearest).",
+            "properties": {"n": {"type": "integer"}, "by": {"type": "string", "enum": list(TOP_BY)},
+                           "order": {"type": "string", "enum": ["asc", "desc"]}, "to": {"type": "integer"}},
+            "required": ["n", "by"], "additionalProperties": False},
+}
+_AREA_EXTRAS = {
+    "part": {"type": "string", "enum": list(PARTS),
+             "description": "Only for 'area': a part of the named place ('hotels in the north of Hamburg': "
+                            "value 'Hamburg', part 'north'; the middle: 'center')."},
+}
+
+
+def _extend(node):
+    if isinstance(node, dict):
+        props = node.get("properties") if node.get("type") == "object" else None
+        if isinstance(props, dict):
+            if {"source", "target", "type", "spatial_term"} <= props.keys():
+                props.update(copy.deepcopy(_RELATION_EXTRAS))
+            if "alternatives" in props or ("entity_id" in props and "minPoints" in props):
+                props.update(copy.deepcopy(_ENTITY_EXTRAS))
+            if "areas" in ((props.get("type") or {}).get("enum") or []):
+                props.update(copy.deepcopy(_AREA_EXTRAS))
+        for value in node.values():
+            _extend(value)
+    elif isinstance(node, list):
+        for value in node:
+            _extend(value)
+
+
+def tool_specs(extended: bool = False) -> list[dict]:
+    """The tools' specs; `extended` adds the fields of the finer terms (a part of an area, a compass direction, none
+    or so many within, a size, the biggest or nearest n)."""
+    specs = [t.spec() for t in TOOLS.values()]
+    if extended:
+        specs = copy.deepcopy(specs)
+        _extend(specs)
+    return specs
 
 
 # --------------------------------------------------------------------------- #
@@ -248,8 +310,8 @@ def new_query(query, area, entities, relations=None):
     {key: AREA_SCHEMA["properties"][key] for key in ("type", "value", "radius", "values")},
     required=["type"],
 )
-def set_area(query, type, value=None, radius=None, values=None):
-    query["area"] = normalize_area({"type": type, "value": value, "radius": radius, "values": values})
+def set_area(query, type, value=None, radius=None, values=None, part=None):
+    query["area"] = normalize_area({"type": type, "value": value, "radius": radius, "values": values, "part": part})
     return f"Area set to {describe_area(query['area']) or 'the visible map (bbox)'}."
 
 
@@ -262,6 +324,7 @@ def add_entities(query, entities):
     start = len(query["entities"])
     new = [normalize_entity(e, start + i) for i, e in enumerate(entities)]
     query["entities"].extend(new)
+    check_tops(query)
     notes = fill_cluster_distances(query)
     added = ", ".join(f"{e['id']} ({e['name']})" for e in new)
     return f"Added entities {added}." + (f" Note: {'; '.join(notes)}." if notes else "")
@@ -278,7 +341,7 @@ def add_entities(query, entities):
     },
     required=["entity_id"],
 )
-def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None):
+def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None, size=None, top=None):
     entity = get_entity(query, entity_id)
     raw = {**entity}
     kept = ""
@@ -298,11 +361,16 @@ def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDis
         raw["minPoints"] = minPoints
     if maxDistance is not None:
         raw["maxDistance"] = maxDistance
+    if size is not None:
+        raw["size"] = size
+    if top is not None:
+        raw["top"] = top
     updated = normalize_entity(raw, entity_id)
     entity.clear()
     entity.update(updated)
+    check_tops(query)
     fill_cluster_distances(query)
-    if kept and type is None and minPoints is None and maxDistance is None:
+    if kept and type is None and minPoints is None and maxDistance is None and size is None and top is None:
         return kept.strip()
     return f"Updated entity {entity_id}." + kept
 
@@ -319,6 +387,9 @@ def remove_entities(query, entity_ids):
     query["relations"] = [
         r for r in query["relations"] if r["source"] not in doomed and r["target"] not in doomed
     ]
+    for entity in query["entities"]:
+        if entity.get("top", {}).get("to") in doomed:
+            entity.pop("top")                  # the nearest to an entity that is gone
     mapping = renumber(query)
     msg = f"Removed entities {', '.join(map(str, sorted(doomed)))} and their relations."
     if mapping:
@@ -424,7 +495,8 @@ def add_relations(query, relations):
     },
     required=["source", "target"],
 )
-def update_relation(query, source, target, type=None, value=None, spatial_term=None, reverse=False):
+def update_relation(query, source, target, type=None, value=None, spatial_term=None, reverse=False,
+                    direction=None, min_value=None, negate=None, min_count=None, max_count=None):
     index = find_relation(query, source, target)
     raw = dict(query["relations"][index])
     if type is not None:
@@ -436,6 +508,10 @@ def update_relation(query, source, target, type=None, value=None, spatial_term=N
             raw["value"] = value
         if spatial_term:
             raw["spatial_term"] = spatial_term
+    for key, given in (("direction", direction), ("min_value", min_value), ("negate", negate),
+                       ("min_count", min_count), ("max_count", max_count)):
+        if given is not None:
+            raw[key] = given
     if raw.get("type") == "distance" and not raw.get("value") and not raw.get("spatial_term"):
         raise QueryError("a distance relation needs a value or a spatial_term")
     if reverse:

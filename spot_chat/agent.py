@@ -18,7 +18,7 @@ from .config import Settings
 from .coverage import missing_parts, too_many_objects
 from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
                      merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes)
-from .prompts import get_system_prompt, internal_terms, quoted_prompt, user_turn
+from .prompts import get_system_prompt, internal_terms, quoted_prompt, terms_wanted, user_turn
 from .query import area_names, describe_area
 from .tools import TOOLS, ToolResult, execute_tool, tool_specs
 
@@ -326,7 +326,7 @@ def run_turn(
             response = client.chat.completions.create(
                 model=model or settings.model,
                 messages=messages,
-                tools=tool_specs(),
+                tools=tool_specs(terms_wanted(user_message)),
                 # Force a tool call on the first round if asked (used by the benchmark).
                 **({"tool_choice": "required"} if require_tool and round_no == 0 else {}),
                 **({"timeout": min(settings.timeout, time_left)} if time_left is not None else {}),

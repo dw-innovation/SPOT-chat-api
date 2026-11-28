@@ -71,6 +71,24 @@ def is_empty(query: dict) -> bool:
 AREA_KINDS = ("bbox", "area", "circle", "along", "areas")
 MAX_AREAS = 10            # several areas at once (imr.v2 takes 2 to 10)
 
+# CAP-c8: a part of a named area ("the north of Hamburg"): a half or a quarter of its bounding box, or its middle third
+PARTS = ("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest", "center")
+_PART_WORDS = {"centre": "center", "central": "center", "middle": "center", "downtown": "center",
+               "northern": "north", "southern": "south", "eastern": "east", "western": "west"}
+
+
+def normalize_part(raw) -> str:
+    """The part of an area as one of `PARTS` ("north-east", "Northern", "centre" are read)."""
+    word = " ".join(str(raw).lower().replace("-", " ").replace("_", " ").split())
+    word = word.replace("north east", "northeast").replace("north west", "northwest")
+    word = word.replace("south east", "southeast").replace("south west", "southwest")
+    for old, new in (("northern", "north"), ("southern", "south"), ("eastern", "east"), ("western", "west")):
+        word = word.replace(old, new)
+    word = _PART_WORDS.get(word, word)
+    if word not in PARTS:
+        raise QueryError(f"the part of the area '{raw}' is none of {', '.join(PARTS)}")
+    return word
+
 
 def normalize_area(raw) -> dict:
     """The search area: the visible map (`bbox`), a named place (`area` + value), and, since
@@ -106,9 +124,14 @@ def normalize_area(raw) -> dict:
             raise QueryError("the area radius must be more than 0")
         return {"type": area_type, "value": value, "radius": radius}
     if value:                                   # a place name always wins over 'bbox'
-        return {"type": "area", "value": value}
+        area = {"type": "area", "value": value}
+        if raw.get("part") not in (None, ""):
+            area["part"] = normalize_part(raw["part"])
+        return area
     if area_type == "area":
         raise QueryError("area of type 'area' needs a value (the place name)")
+    if raw.get("part") not in (None, ""):
+        raise QueryError("a part ('north', 'center', ...) belongs to a named place: give the place as the value")
     return {"type": "bbox"}
 
 
@@ -129,6 +152,8 @@ def describe_area(area: dict | None) -> str:
         return f"within {area.get('radius')} of {names[0]}"
     if len(names) > 1:
         return ", ".join(names[:-1]) + " and " + names[-1]
+    if names and area.get("part"):
+        return f"the {area['part']} of {names[0]}" if area["part"] != "center" else f"the center of {names[0]}"
     return names[0] if names else ""
 
 
@@ -349,6 +374,74 @@ def _alternatives(raw, name: str) -> list[str]:
     return found
 
 
+SIZE_KEYS = ("min_area", "max_area", "min_length", "max_length")
+_AREA_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*(m2|m²|sqm|sq m|ha|hectares?|km2|km²|sq km|acres?)?\s*$", re.IGNORECASE)
+TOP_BY = ("area", "length", "distance")
+MAX_TOP = 100
+
+
+def _size(raw, name: str) -> dict:
+    """The size limits of an entity (CAP-c10): areas as '1 ha', '5000 m2', '2 km2', lengths as a distance."""
+    if not isinstance(raw, dict):
+        raise QueryError(f"size of '{name}' must be an object with min_area, max_area, min_length or max_length")
+    size = {}
+    for key, value in raw.items():
+        if key not in SIZE_KEYS:
+            raise QueryError(f"size of '{name}' has no '{key}'; use {', '.join(SIZE_KEYS)}")
+        if value in (None, ""):
+            continue
+        if "area" in key:
+            found = _AREA_RE.match(str(value))
+            if not found:
+                raise QueryError(f"{key} of '{name}' must be an area like '1 ha', '5000 m2' or '2 km2', got '{value}'")
+            number = found.group(1).replace(",", ".")
+            unit = (found.group(2) or "m2").lower().replace("m²", "m2").replace("km²", "km2").replace("sqm", "m2")
+            unit = {"sq m": "m2", "sq km": "km2", "hectare": "ha", "hectares": "ha", "acres": "acre"}.get(unit, unit)
+            size[key] = f"{number} {unit}"
+        else:
+            size[key] = _distance(value, f"{key} of '{name}'")
+    return size
+
+
+def _top(raw, name: str) -> dict:
+    """"The 3 biggest", "the longest", "the nearest to X" (CAP-c13): n, by area / length / distance, order, and for
+    a distance the id of the entity it is measured to."""
+    if not isinstance(raw, dict):
+        raise QueryError(f"top of '{name}' must be an object like {{n: 3, by: 'area'}}")
+    try:
+        count = int(raw.get("n", 1))
+    except (TypeError, ValueError):
+        raise QueryError(f"top.n of '{name}' must be a whole number") from None
+    if not 1 <= count <= MAX_TOP:
+        raise QueryError(f"top.n of '{name}' must be from 1 to {MAX_TOP}")
+    by = str(raw.get("by") or "").strip().lower()
+    by = {"size": "area", "biggest": "area", "nearest": "distance", "closest": "distance"}.get(by, by)
+    if by not in TOP_BY:
+        raise QueryError(f"top.by of '{name}' must be one of {', '.join(TOP_BY)}")
+    top = {"n": count, "by": by}
+    order = str(raw.get("order") or "").strip().lower()
+    if order:
+        if order not in ("asc", "desc"):
+            raise QueryError(f"top.order of '{name}' must be asc or desc")
+        top["order"] = order
+    if by == "distance":
+        try:
+            top["to"] = int(raw["to"])
+        except (KeyError, TypeError, ValueError):
+            raise QueryError(f"top.by 'distance' of '{name}' needs 'to': the id of the entity it is nearest to") from None
+    return top
+
+
+def check_tops(query: dict) -> None:
+    """A 'nearest to' needs another entity of the query (raises QueryError)."""
+    ids = {e["id"] for e in query["entities"]}
+    for entity in query["entities"]:
+        top = entity.get("top")
+        if top and top["by"] == "distance" and (top["to"] not in ids or top["to"] == entity["id"]):
+            raise QueryError(f"'{entity['name']}' is the nearest to entity {top['to']}, which must be another entity "
+                             f"of the query (ids: {', '.join(map(str, sorted(ids)))})")
+
+
 def normalize_entity(raw, entity_id: int) -> dict:
     if not isinstance(raw, dict):
         raise QueryError("each entity must be an object with at least a name")
@@ -390,6 +483,14 @@ def normalize_entity(raw, entity_id: int) -> dict:
     alternatives = _alternatives(raw.get("alternatives"), name)
     if alternatives:
         entity["alternatives"] = alternatives
+    if raw.get("size"):
+        if entity_type == "cluster":
+            raise QueryError(f"a size belongs to a single object, not to the cluster '{name}'")
+        size = _size(raw["size"], name)
+        if size:
+            entity["size"] = size
+    if raw.get("top"):
+        entity["top"] = _top(raw["top"], name)
 
     props = raw.get("properties") or []
     if not isinstance(props, list):
@@ -442,9 +543,9 @@ def normalize_relation(raw, entity_ids: set[int]) -> dict:
     if not rel_type:
         rel_type = "distance" if raw.get("value") or raw.get("spatial_term") else ""
     if rel_type == "contains":
-        return {"source": source, "target": target, "type": "contains"}
+        return _relation_options(raw, {"source": source, "target": target, "type": "contains"})
     if rel_type == "intersects":                   # CAP-c6: they meet or cross; no distance, no direction
-        return {"source": source, "target": target, "type": "intersects"}
+        return _relation_options(raw, {"source": source, "target": target, "type": "intersects"})
     if rel_type != "distance":
         raise QueryError(f"relation type '{rel_type}' is not allowed; use 'distance', 'contains' or 'intersects'")
 
@@ -464,6 +565,63 @@ def normalize_relation(raw, entity_ids: set[int]) -> dict:
         raise QueryError("a distance relation needs a value like '400 m' or a spatial_term like 'next to'")
     if term:
         relation["spatial_term"] = term
+        if raw.get("direction") in (None, "") and term in COMPASS_TERMS:
+            raw = {**raw, "direction": COMPASS_TERMS[term]}      # "a pharmacy north of a church": source lies north
+    return _relation_options(raw, relation)
+
+
+# CAP-c9: the compass terms of the table are a direction now, not only a distance
+COMPASS_TERMS = {"north of": "north", "south of": "south", "east of": "east", "west of": "west",
+                 "north-east of": "northeast", "north-west of": "northwest",
+                 "south-east of": "southeast", "south-west of": "southwest"}
+COMPASS = tuple(COMPASS_TERMS.values())
+
+
+def _count(raw, what: str) -> int:
+    if isinstance(raw, bool) or (isinstance(raw, str) and not raw.strip().isdigit()):
+        raise QueryError(f"{what} must be a whole number, 0 or more")
+    try:
+        number = int(raw)
+    except (TypeError, ValueError):
+        raise QueryError(f"{what} must be a whole number, 0 or more") from None
+    if number < 0:
+        raise QueryError(f"{what} must be a whole number, 0 or more")
+    return number
+
+
+def _relation_options(raw: dict, relation: dict) -> dict:
+    """The finer terms of a relation (CAP-c9, CAP-c11, CAP-c14): `direction` (the source lies in that compass
+    direction of the target), `min_value` (at least this far apart), `negate` (no object of the target in that
+    relation), `min_count` / `max_count` (at least / at most so many of the target)."""
+    direction = raw.get("direction")
+    if direction not in (None, ""):
+        word = " ".join(str(direction).lower().replace("_", " ").replace("-", " ").split())
+        word = {"north east": "northeast", "north west": "northwest", "south east": "southeast",
+                "south west": "southwest"}.get(word, word)
+        if relation["type"] != "distance":
+            raise QueryError("a direction belongs on a distance relation")
+        if word not in COMPASS:
+            raise QueryError(f"direction '{direction}' is none of {', '.join(COMPASS)}")
+        relation["direction"] = word
+    if raw.get("min_value") not in (None, ""):
+        if relation["type"] != "distance":
+            raise QueryError("a minimum distance belongs on a distance relation")
+        relation["min_value"] = _distance(raw["min_value"], "relation min_value")
+    negate = raw.get("negate")
+    if isinstance(negate, str):
+        negate = negate.strip().lower() in ("true", "yes", "1")
+    if negate:
+        relation["negate"] = True
+    for key in ("min_count", "max_count"):
+        if raw.get(key) not in (None, ""):
+            relation[key] = _count(raw[key], key)
+    low, high = relation.get("min_count"), relation.get("max_count")
+    if relation.get("negate") and (low or 0) > 0:
+        raise QueryError("'negate' means none: do not give a min_count above 0 with it")
+    if low is not None and high is not None and low > high:
+        raise QueryError(f"min_count {low} is above max_count {high}")
+    if relation.get("negate") and relation.get("direction"):
+        raise QueryError("a direction cannot be given for objects that are to be absent")
     return relation
 
 
@@ -512,6 +670,9 @@ def renumber(query: dict) -> dict[int, int]:
         entity["id"] = mapping[entity["id"]]
     for rel in query["relations"]:
         rel["source"], rel["target"] = mapping[rel["source"]], mapping[rel["target"]]
+    for entity in query["entities"]:
+        if entity.get("top", {}).get("to") in mapping:
+            entity["top"]["to"] = mapping[entity["top"]["to"]]
     return {old: new for old, new in mapping.items() if old != new}
 
 
@@ -575,6 +736,7 @@ def build_query(area, entities, relations) -> dict:
         check_new_relation(query, relation)
         query["relations"].append(relation)
     fill_cluster_distances(query)
+    check_tops(query)
     return query
 
 
@@ -582,8 +744,9 @@ def build_query(area, entities, relations) -> dict:
 # YAML
 # --------------------------------------------------------------------------- #
 
-_ENTITY_KEY_ORDER = ("id", "name", "alternatives", "type", "minPoints", "maxDistance", "properties")
-_RELATION_KEY_ORDER = ("source", "target", "type", "value") + (
+_ENTITY_KEY_ORDER = ("id", "name", "alternatives", "type", "minPoints", "maxDistance", "size", "top", "properties")
+_RELATION_KEY_ORDER = ("source", "target", "type", "value", "direction", "min_value", "negate", "min_count",
+                       "max_count") + (
     ("spatial_term",) if INCLUDE_SPATIAL_TERM else ())
 
 
