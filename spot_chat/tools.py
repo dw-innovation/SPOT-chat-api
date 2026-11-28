@@ -262,13 +262,22 @@ def _extend(node):
             _extend(value)
 
 
-def tool_specs(extended: bool = False) -> list[dict]:
+def tool_specs(extended: bool = False, alternatives: bool = False) -> list[dict]:
     """The tools' specs; `extended` adds the fields of the finer terms (a part of an area, a compass direction, none
-    or so many within, a size, the biggest or nearest n)."""
+    or so many within, a size, the biggest or nearest n); `alternatives` adds the other kinds of "A or B" to
+    update_entity (a follow-up that changes an entity into "a cafe or a bar")."""
     specs = [t.spec() for t in TOOLS.values()]
-    if extended:
+    if extended or alternatives:
         specs = copy.deepcopy(specs)
+    if extended:
         _extend(specs)
+    if alternatives:
+        for spec in specs:
+            if spec["function"]["name"] == "update_entity":
+                spec["function"]["parameters"]["properties"]["alternatives"] = {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Other object kinds that count as the same entity ('make it cafes or bars': name "
+                                   "'cafe', alternatives ['bar']); [] takes them away."}
     return specs
 
 
@@ -341,7 +350,8 @@ def add_entities(query, entities):
     },
     required=["entity_id"],
 )
-def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None, size=None, top=None):
+def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None, size=None, top=None,
+                  alternatives=None):
     entity = get_entity(query, entity_id)
     raw = {**entity}
     kept = ""
@@ -365,12 +375,15 @@ def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDis
         raw["size"] = size
     if top is not None:
         raw["top"] = top
+    if alternatives is not None:
+        raw["alternatives"] = alternatives          # [] takes them away
     updated = normalize_entity(raw, entity_id)
     entity.clear()
     entity.update(updated)
     check_tops(query)
     fill_cluster_distances(query)
-    if kept and type is None and minPoints is None and maxDistance is None and size is None and top is None:
+    if kept and type is None and minPoints is None and maxDistance is None and size is None and top is None \
+            and alternatives is None:
         return kept.strip()
     return f"Updated entity {entity_id}." + kept
 

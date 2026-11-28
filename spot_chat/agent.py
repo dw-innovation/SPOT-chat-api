@@ -274,6 +274,15 @@ def _fallback_reply(results: list[ToolResult], query: dict | None = None) -> str
             "search in other words, for example \"a bakery close to a tram stop in Freiburg\".")
 
 
+_OR_RE = re.compile(r"\b[\w-]+(?: [\w-]+)? or [\w-]+\b|\binstead of\b|\bor\b", re.IGNORECASE)
+
+
+def _edits_alternatives(message: str, query: dict) -> bool:
+    """A follow-up with an 'or' on a query that has entities: update_entity may then set the alternatives (the
+    schema carries the field only then, as for the finer terms)."""
+    return bool(query.get("entities")) and bool(_OR_RE.search(message))
+
+
 def run_turn(
     client: openai.OpenAI,
     settings: Settings,
@@ -326,7 +335,7 @@ def run_turn(
             response = client.chat.completions.create(
                 model=model or settings.model,
                 messages=messages,
-                tools=tool_specs(terms_wanted(user_message)),
+                tools=tool_specs(terms_wanted(user_message), alternatives=_edits_alternatives(user_message, start_query)),
                 # Force a tool call on the first round if asked (used by the benchmark).
                 **({"tool_choice": "required"} if require_tool and round_no == 0 else {}),
                 **({"timeout": min(settings.timeout, time_left)} if time_left is not None else {}),

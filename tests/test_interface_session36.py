@@ -111,3 +111,36 @@ def test_health_names_the_model_without_debug(monkeypatch):
     monkeypatch.setattr(api, "DEBUG", False)
     body = CLIENT.get("/health").json()
     assert body["model"] == api.settings.model and set(body) == {"status", "chat", "model"}
+
+
+# --- update_entity can set the alternatives of "A or B" (open from session 34) ---------------------------------
+
+def _query():
+    from spot_chat.query import build_query
+    return build_query({"type": "area", "value": "Bonn"}, [{"name": "cafe", "type": "nwr"}], [])
+
+
+def test_update_entity_sets_and_clears_alternatives():
+    from spot_chat.tools import execute_tool
+    query, result = execute_tool(_query(), "update_entity", {"entity_id": 0, "alternatives": ["bar", "pub"]})
+    assert result.ok and query["entities"][0]["alternatives"] == ["bar", "pub"]
+    query, result = execute_tool(query, "update_entity", {"entity_id": 0, "name": "cafe", "type": "nwr"})
+    assert query["entities"][0]["alternatives"] == ["bar", "pub"]          # kept by another change
+    query, result = execute_tool(query, "update_entity", {"entity_id": 0, "alternatives": []})
+    assert result.ok and "alternatives" not in query["entities"][0]
+    _, result = execute_tool(_query(), "update_entity", {"entity_id": 0, "alternatives": "bar"})
+    assert not result.ok
+
+
+def test_the_field_is_in_the_schema_only_for_a_follow_up_with_an_or():
+    from spot_chat.agent import _edits_alternatives
+
+    def fields(**kw):
+        spec = [s for s in tool_specs(**kw) if s["function"]["name"] == "update_entity"][0]
+        return spec["function"]["parameters"]["properties"]
+
+    assert "alternatives" not in fields()
+    assert "alternatives" in fields(alternatives=True)
+    assert _edits_alternatives("make it cafes or bars", _query())
+    assert not _edits_alternatives("make it 200 m", _query())
+    assert not _edits_alternatives("cafes or bars in Bonn", empty_query())
