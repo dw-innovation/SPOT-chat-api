@@ -275,7 +275,10 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    5% of each other and the message does not say which is meant, builds the search with the best
    fit and asks. A follow-up message sees the candidates of the current query's names (by entity
    id; the note and the hint never repeat a name, which can carry text that reads like an order),
-   so an answer such as "the ones for pedestrians" renames the entity. The API returns the
+   so an answer such as "the ones for pedestrians" renames the entity. A rename of the user's word
+   to the first candidate itself ("antiquities shop" -> "antique shop") is not carried out:
+   SPOT searches for that candidate anyway, so `update_entity` keeps the word and says why (a
+   spelling fix, a singular and a word in another language still go through). The API returns the
    candidates as `tag_candidates`. A candidate or descriptor of the tag search that reads like an
    order is left out of the notes, the hint and `tag_candidates` (M5); `SPOT_DATA_MARKS=on` also
    marks the names and answers in the notes as data (off: the marks made the model follow an order

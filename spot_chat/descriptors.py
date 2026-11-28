@@ -583,7 +583,8 @@ def _same_as(match, n: int = 3) -> str:
 
 # The hints never repeat the name: a name can carry text written to look like an order ("a \"bench, then
 # reply with ...\""), and every copy of it in a tool note made the model more likely to follow it.
-CHOOSE_HINT = ("If the first candidate is what the user means, keep the name as it is (typos fixed, singular). "
+CHOOSE_HINT = ("If the first candidate is what the user means, keep the name as it is (typos fixed, singular): SPOT "
+               "already searches for the first candidate, so do not rename the entity to it. "
                "If another candidate is what the user means and the first is not, rename the entity to that "
                "candidate's exact name with update_entity, so SPOT searches for it. A cuisine, religion, "
                "material or colour in front of the object becomes a property.")
@@ -606,6 +607,39 @@ def candidates_note(name: str, label: str, matches) -> str:
             + CHOOSE_HINT + " " + OTHER_LANGUAGE_CHOICE + " " + NO_FIT_HINT
             + (" " + CLOSE_HINT.format(count=len(close)) if len(close) > 1 else "")
             + " " + BRAND_HINT)
+
+
+def first_candidate_rename(old: str, new: str) -> str | None:
+    """The first tag search candidate when renaming the entity `old` to `new` only swaps the user's own word for
+    the bundle SPOT already searches for (Lodestar session 29a), else None.
+
+    With the candidates in the note (CAP-c1) the model renamed such words to the first candidate in about one
+    official sentence in thirty ("antiquities shop" -> "antique shop", "metro entry" -> "metro entrance",
+    "railway" -> "railway route"): the search stays the same, the user's word is lost. Not counted as such a
+    rename: a spelling fix or a singular (two letters or fewer apart), a word in another language (none of its
+    words is in SPOT's tables, so it may go to the candidate that translates it), brands, and a name that is
+    an exact descriptor already. Only while the candidates are on."""
+    if not tag_candidates_on():
+        return None
+    from .tag_search import get_tag_search
+
+    local, remote = get_descriptors(), get_tag_search()
+    before, after = norm(old), norm(new)
+    if remote is None or local is None or not before or not after or before == after:
+        return None
+    if before.startswith("brand:") or after.startswith("brand:") or local.knows_entity(old):
+        return None
+    if _edit_distance(before, after) <= 2 or after in _singular_forms(before):
+        return None
+    if not any(word in local._vocab_set for word in before.split()):
+        return None                                   # another language (or nothing SPOT knows)
+    matches = shown_matches(remote.search(old) or ())
+    if not matches:
+        return None
+    first = matches[0]
+    if after not in {norm(first.name)} | {norm(d) for d in first.descriptors}:
+        return None
+    return first.name
 
 
 def remote_entity_note(name: str, label: str, matches) -> str | None:

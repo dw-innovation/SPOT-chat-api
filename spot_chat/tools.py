@@ -31,7 +31,7 @@ from .query import (
     to_yaml,
     warnings_for,
 )
-from .descriptors import get_descriptors, norm, notes_for
+from .descriptors import first_candidate_rename, get_descriptors, norm, notes_for
 from .policy import LIMITS, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
 from .schema import OPERATORS, UNITS, as_written
 
@@ -254,6 +254,13 @@ def add_entities(query, entities):
 def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None):
     entity = get_entity(query, entity_id)
     raw = {**entity}
+    kept = ""
+    first = first_candidate_rename(entity["name"], name) if name is not None else None
+    if first:
+        # the user's word stays: SPOT searches for the first candidate already (Lodestar session 29a)
+        kept = (f" Kept the name '{entity['name']}': it is the user's word, and SPOT already searches for "
+                f"'{first}' for it, so renaming it to '{first}' changes nothing.")
+        name = None
     if name is not None:
         raw["name"] = name
     if type is not None:
@@ -268,7 +275,9 @@ def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDis
     entity.clear()
     entity.update(updated)
     fill_cluster_distances(query)
-    return f"Updated entity {entity_id}."
+    if kept and type is None and minPoints is None and maxDistance is None:
+        return kept.strip()
+    return f"Updated entity {entity_id}." + kept
 
 
 @tool(
