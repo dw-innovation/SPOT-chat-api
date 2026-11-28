@@ -78,7 +78,7 @@ def result_hint(result: SearchResult | None) -> str:
     if result.status == "truncated":
         limit = f" of {_n(result.limit)}" if result.limit else ""
         lines.append(f" The map shows only the first results{limit} of a set marked '+': there are more, so a "
-                     "smaller area or one more condition shows them all.")
+                     "smaller area or one more condition shows them all. Say 'more than N', never N as the exact number.")
     shown = [e for e in result.examples if not reads_like_order(e.label)]
     if shown:
         lines.append(" Some of them: " + "; ".join(name_as_data(e.label) for e in shown[:MAX_EXAMPLES]) + ".")
