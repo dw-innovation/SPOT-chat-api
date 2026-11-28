@@ -18,6 +18,7 @@ import unicodedata
 
 from .descriptors import get_descriptors, norm
 from .policy import limitation
+from .query import area_names
 from .schema import MAX_ENTITIES, distances_in, in_metres, looks_like_distance, normalize_number
 
 # Descriptors that are also everyday words for something other than a searchable object
@@ -105,7 +106,7 @@ def _numbers_in_query(query: dict) -> list[float]:
 
 
 def _texts_in_query(query: dict) -> str:
-    parts = [str((query.get("area") or {}).get("value") or "")]
+    parts = area_names(query.get("area")) or [""]
     for entity in query["entities"]:
         parts.append(str(entity["name"]).removeprefix("brand:"))
         parts += [f"{p.get('name', '')} {p.get('value') or ''}" for p in entity.get("properties", [])]

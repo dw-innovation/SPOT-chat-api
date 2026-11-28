@@ -1,4 +1,4 @@
-"""INF20: the copy of the query API's IMR schema (schemas/imr.v1.json) and the chat's vocabulary.
+"""INF20: the copy of the query API's IMR schema (schemas/imr.v2.json) and the chat's vocabulary.
 
 The query API owns the schema; this repository keeps a byte-identical copy. The chat writes
 its own query format, which the frontend converts to an IMR, so what must agree with the
@@ -14,21 +14,21 @@ import pytest
 from spot_chat import query, schema
 
 ROOT = Path(__file__).resolve().parents[1]
-COPY = ROOT / "schemas" / "imr.v1.json"
+COPY = ROOT / "schemas" / "imr.v2.json"
 IMR = json.loads(COPY.read_text("utf-8"))
 DEFS = IMR["definitions"]
 
 
 def test_the_copy_is_the_query_apis_schema():
     source = os.getenv("IMR_SCHEMA_SOURCE")
-    source = Path(source) if source else ROOT.parent / "kid2-spot-osm-query-api" / "app" / "schemas" / "imr.v1.json"
+    source = Path(source) if source else ROOT.parent / "kid2-spot-osm-query-api" / "app" / "schemas" / "imr.v2.json"
     if not source.exists():
         pytest.skip(f"the query API's schema is not checked out at {source} (set IMR_SCHEMA_SOURCE)")
     assert COPY.read_bytes() == source.read_bytes(), f"{COPY} differs from {source}: copy the query API's file"
 
 
 def test_the_copy_is_version_1():
-    assert IMR["$id"] == "urn:spot:imr:v1"
+    assert IMR["$id"] == "urn:spot:imr:v2"
 
 
 def test_the_chat_uses_the_schemas_operators():

@@ -120,6 +120,10 @@ def canon_area(area: dict | None) -> tuple:
     area = area or {}
     if area.get("type") == "area" and area.get("value"):
         return "area", norm_text(area["value"])
+    if area.get("type") in ("circle", "along") and area.get("value"):
+        return area["type"], norm_text(area["value"]), norm_distance(area.get("radius", ""))
+    if area.get("type") == "areas" and area.get("values"):
+        return "areas", tuple(sorted(norm_text(v) for v in area["values"]))
     return ("bbox", None)
 
 

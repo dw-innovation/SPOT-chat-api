@@ -19,6 +19,7 @@ from .coverage import missing_parts, too_many_objects
 from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
                      merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes)
 from .prompts import get_system_prompt, internal_terms, quoted_prompt, user_turn
+from .query import area_names, describe_area
 from .tools import TOOLS, ToolResult, execute_tool, tool_specs
 
 
@@ -219,7 +220,7 @@ COVERAGE_NUDGE = (
 
 def _query_words(query: dict) -> list[str]:
     """The names, values and the place of a query: words a reply may repeat."""
-    words = [str((query.get("area") or {}).get("value") or "")]
+    words = area_names(query.get("area"))
     for entity in query.get("entities", []):
         words.append(str(entity.get("name", "")).removeprefix("brand:"))
         words += [str(p.get(key) or "") for p in entity.get("properties", []) for key in ("name", "value")]
@@ -263,8 +264,9 @@ def _fallback_reply(results: list[ToolResult], query: dict | None = None) -> str
     if any(r.ok and r.name != "report_limitations" for r in results):
         names = list(dict.fromkeys(str(e.get("name", "")).removeprefix("brand:")
                                    for e in (query or {}).get("entities", [])))
-        area = ((query or {}).get("area") or {}).get("value")
-        what = ", ".join(names) + (f" in {area}" if area else " in the map view") if names else ""
+        area = describe_area((query or {}).get("area"))
+        place = (f" {area}" if area.startswith("within ") else f" in {area}") if area else " in the map view"
+        what = ", ".join(names) + place if names else ""
         return (f"I updated the search{': ' + what if what else ''}. You can check it next to the "
                 "chat and change it there or here.")
     return ("I could not change the query. You can edit it by hand next to the chat, or describe the "

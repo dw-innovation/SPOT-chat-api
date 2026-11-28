@@ -537,8 +537,8 @@ parts. The harness's own commands (`python -m e2e run | report | gold | schema |
 set (158 invented single sentences and 20 dialogues with gold IMRs and gold OSM ids) and the
 scoring rules are in its `e2e/README.md`.
 
-The IMR schema `imr.v1` belongs to the query API (`app/schemas/imr.v1.json` in its worktree); the
-NLP API, the frontend, this repository (`schemas/imr.v1.json`) and the benchmark keep copies, and
+The IMR schema `imr.v2` belongs to the query API (`app/schemas/imr.v2.json` in its worktree); the
+NLP API, the frontend, this repository (`schemas/imr.v2.json`) and the benchmark keep copies, and
 `python -m e2e schema` in the benchmark repository checks that all of them equal the source.
 
 The official benchmark (the scorer `benchmarking/evaluate_results.py` with its fixes, the
@@ -628,8 +628,8 @@ round-trip test additionally needs `goldstandard_testing_dataset.xlsx` in the re
 tool descriptions (examples taken from the gold flatter the official benchmark); with
 `data/goldstandard_testing_dataset.xlsx` present it also compares every four-word run.
 
-`schemas/imr.v1.json` is a byte-identical copy of the IMR schema that the query API owns
-(`kid2-spot-osm-query-api/app/schemas/imr.v1.json`, the contract for the searches the frontend
+`schemas/imr.v2.json` is a byte-identical copy of the IMR schema that the query API owns
+(`kid2-spot-osm-query-api/app/schemas/imr.v2.json`, the contract for the searches the frontend
 builds from the chat's answers). `tests/test_imr_schema.py` checks that the chat's operators,
 relation types and cluster sizes fit it, and fails when the copy differs from a query API
 checkout next to this one or from the file `IMR_SCHEMA_SOURCE` names (it skips that part when

@@ -393,7 +393,8 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
     Limit(
         "area_position",
         "\"west of Berlin\", \"on the outskirts of Lyon\", \"in the north of Hamburg\"",
-        "The search area is a named place or the visible map, not a side or part of a place. "
+        "The search area is a named place, several places, a circle around a point or the visible map, "
+        "not a side or part of a place. "
         "Try a district name, or zoom the map to the part you mean.",
         "Use the named place as the area and suggest a district name or zooming the map.",
         _scan(r"\b(?:outskirts|edge|suburbs) of\b"

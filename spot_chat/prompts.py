@@ -16,7 +16,7 @@ from functools import lru_cache
 
 from .descriptors import ORDER_RE, data_note, as_data, get_descriptors, tag_candidates
 from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
-from .query import is_empty, to_yaml
+from .query import area_names, is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
 
 FALLBACK_PROPERTIES = """\
@@ -227,7 +227,7 @@ suggestion fits.
 - Questions about the query or about SPOT need no tool call. Answer briefly.
 
 # What the query cannot express
-The query holds one area, up to {max_entities} kinds of objects with their properties, and two \
+The query holds one search area (see the area tools), up to {max_entities} kinds of objects with their properties, and two \
 kinds of relation: "within a distance of" and "contains". When the user asks for something \
 from the list below, ALWAYS build the part that can be expressed, and in the same reply call \
 report_limitations with one item per part you left out or approximated (detail = the user's \
@@ -490,8 +490,7 @@ _QUOTED_RE = re.compile(r'"([^"]{3,300})"|\u201c([^\u201d]{3,300})\u201d|\u00ab(
 
 
 def _query_texts(query: dict) -> list[str]:
-    area = query.get("area") or {}
-    texts = [str(area.get("value") or "")]
+    texts = area_names(query.get("area"))
     for entity in query.get("entities") or []:
         texts.append(str(entity.get("name") or ""))
         texts += [str(p.get("value") or "") for p in entity.get("properties") or []]

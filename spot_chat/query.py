@@ -68,18 +68,68 @@ def is_empty(query: dict) -> bool:
 # Area
 # --------------------------------------------------------------------------- #
 
+AREA_KINDS = ("bbox", "area", "circle", "along", "areas")
+MAX_AREAS = 10            # several areas at once (imr.v2 takes 2 to 10)
+
+
 def normalize_area(raw) -> dict:
+    """The search area: the visible map (`bbox`), a named place (`area` + value), and, since
+    imr.v2 (CAP-c3), a circle of `radius` around a point named by `value` (an address, coordinates,
+    a place), a band of `radius` along a line named by `value` (a road, a river), or several named
+    places at once (`areas` + `values`)."""
     if not isinstance(raw, dict):
         raise QueryError("area must be an object like {type: 'area', value: 'Cologne'}")
     area_type = str(raw.get("type") or "").strip().lower()
+    if area_type and area_type not in AREA_KINDS:
+        raise QueryError(f"unknown area type '{area_type}'; use one of {', '.join(AREA_KINDS)}")
+    if area_type == "areas" or (not area_type and raw.get("values")):
+        values = raw.get("values")
+        if not isinstance(values, list):
+            raise QueryError("an area of type 'areas' needs values: the list of place names")
+        names = list(dict.fromkeys(v for v in (_text(v or "", "a place name") for v in values) if v))
+        if len(names) == 1:
+            return {"type": "area", "value": names[0]}
+        if not names:
+            raise QueryError("an area of type 'areas' needs values: the list of place names")
+        if len(names) > MAX_AREAS:
+            raise QueryError(f"at most {MAX_AREAS} places can be searched at once")
+        return {"type": "areas", "values": names}
     value = _text(raw.get("value") or "", "the area value")
-    if area_type not in ("", "bbox", "area"):
-        raise QueryError(f"unknown area type '{area_type}'; use 'bbox' or 'area'")
+    if area_type in ("circle", "along"):
+        what = "the point the circle is around" if area_type == "circle" else "the road, river or line"
+        if not value:
+            raise QueryError(f"an area of type '{area_type}' needs a value: {what}, as the user wrote it")
+        if raw.get("radius") in (None, ""):
+            raise QueryError(f"an area of type '{area_type}' needs a radius, e.g. '500 m'")
+        radius = _distance(raw["radius"], "the area radius")
+        if float(radius.split()[0]) <= 0:
+            raise QueryError("the area radius must be more than 0")
+        return {"type": area_type, "value": value, "radius": radius}
     if value:                                   # a place name always wins over 'bbox'
         return {"type": "area", "value": value}
     if area_type == "area":
         raise QueryError("area of type 'area' needs a value (the place name)")
     return {"type": "bbox"}
+
+
+def area_names(area: dict | None) -> list[str]:
+    """The place names of an area: its value, or each of several areas."""
+    area = area or {}
+    if area.get("type") == "areas":
+        return [str(v) for v in area.get("values") or [] if v]
+    return [str(area["value"])] if area.get("value") else []
+
+
+def describe_area(area: dict | None) -> str:
+    """The area in a few words: "Bonn", "Bonn and Siegburg", "within 2 km of X", "within 200 m of
+    the Rhine" ("" for the visible map)."""
+    area = area or {}
+    names = area_names(area)
+    if area.get("type") in ("circle", "along"):
+        return f"within {area.get('radius')} of {names[0]}"
+    if len(names) > 1:
+        return ", ".join(names[:-1]) + " and " + names[-1]
+    return names[0] if names else ""
 
 
 # --------------------------------------------------------------------------- #

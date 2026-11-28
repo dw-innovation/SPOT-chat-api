@@ -90,6 +90,17 @@ Response:
 }
 ```
 
+`query.area` is one of (the frontend turns each into the imr.v2 area of the same name and looks the
+places up):
+
+| `area` | meaning |
+|---|---|
+| `{"type": "bbox"}` | the visible map |
+| `{"type": "area", "value": "Cologne"}` | a named place |
+| `{"type": "circle", "value": "Hauptstraße 5, Bonn", "radius": "2 km"}` | everything within the radius of an address, coordinates (`"50.7374, 7.0982"`, latitude first) or a town |
+| `{"type": "along", "value": "Erft", "radius": "300 m"}` | everything within the radius of a named road, river or line |
+| `{"type": "areas", "values": ["Bonn", "Siegburg"]}` | several places at once (2 to 10) |
+
 Show `reply` in the chat, and draw the map from `query`. Update the map when `changed` is `true`.
 Never parse the text of `reply` to find out what happened: `refusal` and `limitations` say it.
 
