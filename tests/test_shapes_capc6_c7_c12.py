@@ -68,7 +68,7 @@ def test_the_comparison_counts_alternatives():
     ("the corner of Hauptstrasse and Bahnhofstrasse in Freiburg", "'intersects'"),
     ("bridges over a railway in Leeds", "'intersects'"),
     ("a fountain between a church and a museum", "two distance relations"),
-    ("cafes along the river Ahr", "'along'"),
+    ("cafes along the Ahr", "'along'"),
     ("a cafe or a bar in Vienna", "ONE entity"),
     ("either a hostel or a campsite", "ONE entity"),
 ])

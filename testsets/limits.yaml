@@ -106,7 +106,7 @@ cases:
       relations: [{source: 0, target: 1, type: intersects}]
 - id: shapes-along
   group: shapes
-  message: cafes within 300 m along the river Ahr
+  message: cafes within 300 m along the Ahr
   expect:
     limitations: []
     query:
