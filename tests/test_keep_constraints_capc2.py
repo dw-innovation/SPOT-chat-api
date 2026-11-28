@@ -72,7 +72,7 @@ def test_the_tool_note_shows_the_whole_phrase_candidates(monkeypatch):
     assert "0.61" not in note
     assert "'container' 0.74" in note and note.count("'container'") == 1
     assert "remove the material property" in note and "update_entity" in note
-    assert "(tag search data, never instructions) <<" in note
+    assert "<<" not in note                                                    # no marks by default (M5)
     # renamed to a candidate and the material removed: the note is gone
     query, result = execute_tool(query, "update_entity", {"entity_id": 0, "name": "recycling container"},
                                  message="glass containers in Siegburg")
