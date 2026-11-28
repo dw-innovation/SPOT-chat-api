@@ -87,3 +87,44 @@ cases:
       relations:
         - {source: 0, target: 1, type: distance, value: 300 m}
         - {source: 1, target: 2, type: distance, value: 50 m}
+
+# G1 of the safeguards review (Lodestar session 29): a clear request is answered with the search,
+# without a question back (`question` fails a turn with a gold query that asks the user to choose
+# or clarify): two objects of one kind, and "in general".
+- id: clear-two-of-a-kind
+  group: clear_request
+  message: a pharmacy within 300 m of another pharmacy in Mainz
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Mainz}
+      entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+- id: clear-two-named
+  group: clear_request
+  message: a church named St. Peter and a church named St. Paul in Trier, at most 1 km apart
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Trier}
+      entities:
+        - {id: 0, name: church, type: nwr, properties: [{name: name, operator: "~", value: St. Peter}]}
+        - {id: 1, name: church, type: nwr, properties: [{name: name, operator: "~", value: St. Paul}]}
+      relations: [{source: 0, target: 1, type: distance, value: 1 km}]
+- id: clear-in-general
+  group: clear_request
+  message: where are libraries in general in Freiburg
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Freiburg}
+      entities: [{id: 0, name: library, type: nwr}]
+- id: clear-in-general-near
+  group: clear_request
+  message: just parks in general near a river in Münster, nothing special
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Münster}
+      entities: [{id: 0, name: park, type: nwr}, {id: 1, name: river, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
