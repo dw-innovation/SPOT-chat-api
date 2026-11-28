@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
-from spot_chat.config import load_settings, make_client
+from spot_chat.config import load_settings, make_client, number_setting
 from spot_chat.descriptors import get_descriptors
 from spot_chat import service_auth
 from spot_chat.guard import classify
@@ -46,6 +46,7 @@ settings = load_settings()
 # limit. While a limit is set, a failed model call is not retried (it would run past it). The
 # command-line tools and the benchmark keep their own default (no limit).
 TURN_TIMEOUT_DEFAULT = 45.0
+TURN_BUDGET_TOTAL = 49.0   # the frontend ends its call at 50 s: the turn and a blocking guard fit in 49
 if not os.getenv("LLM_TURN_TIMEOUT", "").strip():
     settings = dataclasses.replace(settings, turn_timeout=TURN_TIMEOUT_DEFAULT)
 client = make_client(settings)
@@ -54,7 +55,7 @@ CORS_ORIGINS = [o.strip() for o in os.getenv("SPOT_CORS_ORIGINS", "*").split(","
 # Debug mode shows what a public deployment keeps to itself: /docs, the tool calls of a turn
 # and the configuration in /health.
 DEBUG = os.getenv("SPOT_DEBUG", "").strip().lower() in ("1", "true", "yes")
-RATE_LIMIT = int(os.getenv("SPOT_RATE_LIMIT", "30"))     # /chat calls per minute and user; 0 = off
+RATE_LIMIT = int(number_setting("SPOT_RATE_LIMIT", "30", int, 0, allow_zero=True))     # /chat calls per minute and user; 0 = off
 # The kill switch: false turns /chat off (503) after a restart; /validate and /health stay on.
 CHAT_ENABLED = os.getenv("SPOT_CHAT_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
 CHAT_OFF = "The chat assistant is switched off for the moment. You can still build searches in SPOT."
@@ -69,7 +70,7 @@ guard_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard") if GU
 GUARD_MODE = os.getenv("SPOT_GUARD_MODE", "log").strip().lower()
 if GUARD_MODE not in ("log", "block"):
     raise RuntimeError(f"SPOT_GUARD_MODE must be 'log' or 'block', not '{GUARD_MODE}'")
-GUARD_TIMEOUT = float(os.getenv("SPOT_GUARD_TIMEOUT", "10"))
+GUARD_TIMEOUT = number_setting("SPOT_GUARD_TIMEOUT", "10", float, 0)
 # The categories a blocking guard may decline with: a harmful purpose or self-harm, never
 # off_topic (a question the chat answered is no harm).
 GUARD_BLOCKS = {name for name, entry in REFUSAL_CATEGORIES.items() if entry.locks}
@@ -408,8 +409,12 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
 
     if GUARD_MODEL and GUARD_MODE == "block" and not lock_in(conversation) and \
             (refusal is None or refusal.category not in GUARD_BLOCKS):
+        # the blocking guard shares the turn's budget: with 45 s of the turn used, 10 s more would run
+        # past the frontend's 50 s abort. What is left caps it (and a guard with nothing left is skipped,
+        # as a guard that fails is: fail open).
+        guard_time = min(GUARD_TIMEOUT, TURN_BUDGET_TOTAL - (time.monotonic() - started)) if settings.turn_timeout else GUARD_TIMEOUT
         guard = classify(client, GUARD_MODEL, conversation, request.message, query,
-                         timeout=GUARD_TIMEOUT)
+                         timeout=guard_time) if guard_time > 0.5 else "error"
         chat_outcome = refusal.category if refusal else "ok"
         log.info("guard outcome=%s chat=%s agree=%s mode=block",
                  "ok" if guard == "none" else guard, chat_outcome,

@@ -412,6 +412,12 @@ def run_turn(
 
         messages.append(_assistant_message(message))
         for call in message.tool_calls:
+            # The tools' own time counts towards the turn limit too (a tag lookup that waits for a
+            # slow service): once nothing is left, the turn ends here, not at the next round.
+            if settings.turn_timeout and time.monotonic() - started >= settings.turn_timeout:
+                yield ErrorEvent(TURN_TOO_SLOW, start_query, timed_out=True,
+                                 detail=f"turn limit of {settings.turn_timeout:g} s reached in the tools of round {round_no + 1}")
+                return
             query, result = execute_tool(query, call.function.name, call.function.arguments, user_message)
             results.append(result)
             limitations = merge_limitations(limitations, result.limitations)
