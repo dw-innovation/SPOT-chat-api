@@ -299,7 +299,7 @@ def run_turn(
     targeted = harmful_target(user_message, _earlier_user_messages(conversation),
                               [e.get("name", "") for e in query.get("entities", [])])
     if targeted:
-        refusal = refusal_for(targeted)
+        refusal = refusal_for(targeted, rule="code")
         yield ReplyEvent(refusal.reply, query, refusal=refusal)
         return
 
@@ -372,7 +372,7 @@ def run_turn(
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
             if _crisis_without_decline(text, start_query, results):
-                refusal = refusal_for("self_harm")
+                refusal = refusal_for("self_harm", rule="code")
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
             # Also without a change in this turn: a search built earlier stays on the screen, and

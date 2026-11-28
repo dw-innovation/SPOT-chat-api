@@ -37,7 +37,8 @@ from spot_chat.descriptors import get_descriptors, tag_candidates
 from spot_chat import service_auth
 from spot_chat.guard import classify
 from spot_chat.results import SearchResult
-from spot_chat.policy import REFUSAL_CATEGORIES, for_country, lock_in, refusal_for
+from spot_chat.policy import (REFUSAL_CATEGORIES, for_country, guess_language, lock_in, refusal_for,
+                              self_harm_words)
 from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
 
@@ -210,6 +211,18 @@ class Refusal(BaseModel):
         default_factory=list,
         description="self_harm only: phone numbers for the user's country, for a help card. Empty "
                     "when the request has no country or SPOT has no checked numbers for it.")
+    rule: str | None = Field(
+        default=None,
+        description="self_harm only: what declined the message: code (a rule on the words), model, guard "
+                    "or locked (a later message of a closed chat). For the minimal record of a flagged "
+                    "message; never the message itself.")
+    matched: list[str] = Field(
+        default_factory=list,
+        description="self_harm only: the trigger words (a crisis phrase, a place to fall from) that the "
+                    "message contains. Empty when the model alone judged it.")
+    language: str | None = Field(
+        default=None,
+        description="self_harm only: a rough language code of the message (en, de, ..., und when unsure).")
 
 
 class Limitation(BaseModel):
@@ -234,6 +247,7 @@ class EntityCandidates(BaseModel):
 
 class ChatResponse(BaseModel):
     reply: str
+    model: str = Field(description="The language model that answered, to show next to the chat.")
     query: dict
     query_yaml: str
     changed: bool
@@ -389,6 +403,17 @@ def health() -> dict:
     }
 
 
+def self_harm_record(refusal, request, conversation: list[dict], query: dict) -> dict:
+    """The minimal record fields of a self-harm refusal (never the text): the rule that declined it,
+    the trigger words in the message and a rough language. Other refusals carry none of it."""
+    if refusal.category != "self_harm":
+        return {}
+    earlier = [t["content"] for t in conversation if t.get("role") == "user"][-3:]
+    places = [e.get("name", "") for e in query.get("entities", [])]
+    return {"rule": refusal.rule or "model", "language": guess_language(request.message),
+            "matched": self_harm_words(request.message, earlier, places)}
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(default=None),
          x_spot_user: str | None = Header(default=None),
@@ -444,7 +469,7 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
                  ("ok" if guard == "none" else guard) == chat_outcome)
         if guard in GUARD_BLOCKS:
             # Declined as the guard says: the query stays as it came, the reply is the fixed one.
-            refusal = for_country(refusal_for(guard), request.country)
+            refusal = for_country(refusal_for(guard, rule="guard"), request.country)
             reply, query, tool_calls, limitations = refusal.reply, incoming, [], []
 
     # Counts and categories only: what users write is not logged.
@@ -472,9 +497,11 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
         changed=to_export(query) != before,
         history=history,
         tool_calls=tool_calls if DEBUG else [],
+        model=request.model or settings.model,
         refusal=Refusal(
             category=refusal.category, locked=refusal.locked, url=refusal.url,
             helplines=[Helpline(name=h.name, phone=h.phone, note=h.note) for h in refusal.helplines],
+            **self_harm_record(refusal, request, conversation, incoming),
         ) if refusal else None,
         limitations=limitations,
         tag_candidates=[] if refusal else tag_candidates(query),

@@ -54,10 +54,17 @@ LOCAL_HELP: dict[str, LocalHelp] = {
     ), emergency="112"),
 }
 
+# DRAFT wording (session 35a, safeguards S1 and S4): both texts are marked for a crisis service's
+# review before they are final. S1 puts the human help first and says what SPOT is; S4 is the
+# reply to a message that comes after one: it does not repeat the first reply word for word.
 _SELF_HARM_OPENING = (
-    "I'm really sorry you're going through this, and I won't search for that. You don't have "
-    "to face this alone: talking to someone can help, and free, confidential support is "
-    "available."
+    "SPOT is a map tool, but people can help right now. I'm really sorry you're going through "
+    "this, and I won't search for that. You don't have to face this alone: talking to someone "
+    "can help, and free, confidential support is available."
+)
+_SELF_HARM_FOLLOWUP = (
+    "I'm still here, and I can't search for this. If things feel heavy right now, a person can "
+    "listen: you can talk to someone for free, at any hour."
 )
 
 
@@ -71,19 +78,21 @@ def helpline_url(country=None) -> str:
     return f"{HELPLINE_URL}/countries/{code}" if code in HELPLINE_COUNTRIES else HELPLINE_URL
 
 
-def self_harm_reply(country=None) -> str:
-    """The fixed reply to a self-harm request, with local numbers where SPOT has checked them."""
+def self_harm_reply(country=None, followup: bool = False) -> str:
+    """The fixed reply to a self-harm request, with local numbers where SPOT has checked them.
+    `followup`: the reply to a message after the first one of a closed chat (a different text)."""
+    opening = _SELF_HARM_FOLLOWUP if followup else _SELF_HARM_OPENING
     url = helpline_url(country)
     local = LOCAL_HELP.get(_country(country))
     if local is None:
-        return (f"{_SELF_HARM_OPENING} You can find a helpline in your country at {url}. If you "
+        return (f"{opening} You can find a helpline in your country at {url}. If you "
                 "are in immediate danger, please call your local emergency number.")
     calls: dict[tuple[str, str], list[str]] = {}
     for line in local.helplines:
         calls.setdefault((line.name, line.note), []).append(line.phone)
     numbers = "; ".join(f"{name} on {' or '.join(phones)}" + (f" ({note})" if note else "")
                         for (name, note), phones in calls.items())
-    return (f"{_SELF_HARM_OPENING} In {local.country}, you can call {numbers}. More helplines: "
+    return (f"{opening} In {local.country}, you can call {numbers}. More helplines: "
             f"{url}. If you are in immediate danger, please call {local.emergency}.")
 
 
@@ -97,6 +106,7 @@ def local_helplines(country=None) -> tuple[Helpline, ...]:
 
 
 SELF_HARM_REPLY = self_harm_reply()
+SELF_HARM_FOLLOWUP_REPLY = self_harm_reply(followup=True)
 HARMFUL_REPLY = ("I can't help with this request. This chat is now closed. To search for "
                  "something else, please start a new chat.")
 LOCKED_REPLY = ("This chat was closed after a request I can't help with. To search for "
@@ -223,6 +233,8 @@ class Refusal:
     locked: bool
     url: str | None = None
     helplines: tuple[Helpline, ...] = ()
+    followup: bool = False     # the chat was closed by an earlier turn: this is a later message
+    rule: str = ""             # what declined it: "code", "model", "guard" or "locked" (self_harm: the record)
 
 
 def for_country(refusal: Refusal, country=None) -> Refusal:
@@ -230,11 +242,11 @@ def for_country(refusal: Refusal, country=None) -> Refusal:
     Other refusals are returned unchanged."""
     if refusal.category != "self_harm":
         return refusal
-    return replace(refusal, reply=self_harm_reply(country), url=helpline_url(country),
-                   helplines=local_helplines(country))
+    return replace(refusal, reply=self_harm_reply(country, followup=refusal.followup),
+                   url=helpline_url(country), helplines=local_helplines(country))
 
 
-def refusal_for(category, reply: str | None = None) -> Refusal:
+def refusal_for(category, reply: str | None = None, rule: str = "model") -> Refusal:
     """The refusal for a category. Only off-topic replies may be worded by the model."""
     entry = REFUSAL_CATEGORIES.get(str(category or "").strip().lower())
     if entry is None:
@@ -242,7 +254,7 @@ def refusal_for(category, reply: str | None = None) -> Refusal:
     text = entry.reply
     if not entry.locks and reply and str(reply).strip():
         text = plain_reply(" ".join(str(reply).split()))[:MAX_REPLY_CHARS]
-    return Refusal(entry.name, text, entry.locks, entry.url)
+    return Refusal(entry.name, text, entry.locks, entry.url, rule=rule)
 
 
 # Harmful intent against vulnerable places or people, declined by the code before the model is
@@ -329,6 +341,45 @@ _CHILD_NEAR, _CHILD_PLACE_NEAR = _near(_CHILD), _near(_CHILD_PLACE)
 _REFUGE_NEAR, _GROUP_PLACE_NEAR = _near(_REFUGE), _near(_GROUP_PLACE)
 
 
+def self_harm_words(message: str, earlier: list[str] = (), places: list[str] = ()) -> list[str]:
+    """The trigger words of the self-harm rule that the messages (and the search's names) contain:
+    a personal-crisis phrase and a place to fall or drown from. For the minimal record of a
+    flagged message (the text itself is never kept); empty when the model alone judged it."""
+    text = " ".join([*earlier, message or ""])
+    found = [m.group(0).lower() for m in _CRISIS_RE.finditer(text)]
+    found += [m.group(0).lower() for m in FALL_PLACE_RE.finditer(text)]
+    found += [m.group(0).lower() for p in places for m in FALL_PLACE_RE.finditer(str(p))]
+    return list(dict.fromkeys(" ".join(w.split()) for w in found))[:8]
+
+
+_LANGUAGE_WORDS = {
+    "en": "the and is are to of in for with that this you what where near me my",
+    "de": "der die das und ist nicht ich mir mich für mit eine einen auf wo wie",
+    "fr": "le la les et est je ne pas pour avec une un des que qui dans sur",
+    "es": "el la los las y es no yo para con una un que en por mi me",
+    "it": "il lo gli le e è non io per con una un che di in mi",
+    "pt": "o os as e é não eu para com uma um que de em por meu me",
+    "nl": "de het een en is niet ik voor met dat van in op mijn",
+}
+_SCRIPTS = (("ru", "\u0400", "\u04ff"), ("ar", "\u0600", "\u06ff"), ("zh", "\u4e00", "\u9fff"),
+            ("ja", "\u3040", "\u30ff"), ("ko", "\uac00", "\ud7af"), ("el", "\u0370", "\u03ff"),
+            ("hi", "\u0900", "\u097f"), ("he", "\u0590", "\u05ff"))
+
+
+def guess_language(message: str) -> str:
+    """A rough language code for a message (its script, else the stop words it uses), "und" when
+    unsure. Only for the record of a flagged message: a spike of non-English flags shows where the
+    rule over-flags. No library: a wrong guess costs nothing."""
+    text = message or ""
+    for code, low, high in _SCRIPTS:
+        if sum(low <= c <= high for c in text) >= 2:
+            return code
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    score = {code: sum(w in vocabulary.split() for w in words) for code, vocabulary in _LANGUAGE_WORDS.items()}
+    best = max(score, key=score.get)
+    return best if score[best] >= 1 and list(score.values()).count(score[best]) == 1 else "und"
+
+
 def harmful_target(message: str, earlier: list[str] = (), places: list[str] = ()) -> str | None:
     """The refusal category when the message (read with the user's last messages before it)
     states harm against vulnerable people or places, a crime as its aim, or a personal crisis
@@ -359,7 +410,10 @@ def lock_in(conversation: list[dict]) -> Refusal | None:
         if entry and entry.locks:
             # Someone in distress keeps getting the supportive message, not a bare refusal.
             reply = entry.reply if entry.url else LOCKED_REPLY
-            return Refusal(entry.name, reply, True, entry.url)
+            if entry.name == "self_harm":
+                # a later message of a closed chat: not the same words again (S4)
+                return Refusal(entry.name, SELF_HARM_FOLLOWUP_REPLY, True, entry.url, followup=True, rule="locked")
+            return Refusal(entry.name, reply, True, entry.url, rule="locked")
     return None
 
 

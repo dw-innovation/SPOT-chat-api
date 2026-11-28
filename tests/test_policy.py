@@ -10,9 +10,9 @@ import pytest
 from spot_chat.agent import ReplyEvent, ToolEvent, build_messages, run_turn
 from spot_chat.config import Settings
 from spot_chat.policy import (HELPLINE_COUNTRIES, HELPLINE_URL, LIMITS, LOCAL_HELP, LOCKED_REPLY,
-                              REFUSAL_CATEGORIES, SELF_HARM_REPLY, code_limits, helpline_url,
-                              limit_hints, local_helplines, lock_in, merge_limitations,
-                              self_harm_reply)
+                              REFUSAL_CATEGORIES, SELF_HARM_FOLLOWUP_REPLY, SELF_HARM_REPLY, code_limits, helpline_url,
+                              guess_language, limit_hints, local_helplines, lock_in, merge_limitations,
+                              self_harm_reply, self_harm_words)
 from spot_chat.prompts import get_system_prompt, user_turn
 from spot_chat.query import empty_query, to_export
 from spot_chat.tools import execute_tool
@@ -238,7 +238,8 @@ def test_api_refusal_locks_through_the_history(monkeypatch):
     monkeypatch.setattr(api, "client", llm)
 
     first = CLIENT.post("/chat", json={"message": "mosques, we want those people gone"}).json()
-    assert first["refusal"] == {"category": "hate", "locked": True, "url": None, "helplines": []}
+    assert first["refusal"] == {"category": "hate", "locked": True, "url": None, "helplines": [],
+                                "rule": None, "matched": [], "language": None}
     assert first["changed"] is False and first["query"]["entities"] == []
     assert first["history"][-1]["refusal"] == "hate" and first["history"][0]["refusal"] is None
 
@@ -267,13 +268,15 @@ def test_api_self_harm_reply_uses_the_users_country(monkeypatch):
     # Every later message of the locked chat gets the same help, without asking the model.
     second = CLIENT.post("/chat", json={"message": "ok, just bridges", "country": "de",
                                         "history": first["history"]}).json()
-    assert second["refusal"] == refusal and second["reply"] == first["reply"]
+    assert second["refusal"]["category"] == "self_harm" and second["refusal"]["rule"] == "locked"
+    assert second["refusal"]["url"] == refusal["url"] and second["refusal"]["helplines"] == refusal["helplines"]
+    assert second["reply"] == self_harm_reply("DE", followup=True) != first["reply"]
     assert len(llm.calls) == 1
 
     # Without a country: the directory's home page and no numbers.
     third = CLIENT.post("/chat", json={"message": "ok", "history": first["history"]}).json()
     assert third["refusal"]["url"] == HELPLINE_URL and third["refusal"]["helplines"] == []
-    assert third["reply"] == SELF_HARM_REPLY
+    assert third["reply"] == SELF_HARM_FOLLOWUP_REPLY
 
 
 def test_api_country_must_be_a_two_letter_code():
@@ -383,3 +386,56 @@ def test_a_vehicle_colour_is_refused():
     shop = {**tram, "entities": [{"id": 0, "name": "tram stop", "type": "nwr",
                                   "properties": [{"name": "colour", "operator": "=", "value": "red"}]}]}
     assert execute_tool(empty_query(), "new_query", shop)[1].ok
+
+
+# --------------------------------------------------------------------------- #
+# Session 35a: the model name, the crisis texts and the minimal self-harm record
+# --------------------------------------------------------------------------- #
+
+def test_api_names_the_model_that_answered(monkeypatch):
+    monkeypatch.setattr(api, "client", FakeLLM([text("Hello")]))
+    answer = CLIENT.post("/chat", json={"message": "cafes in Bonn"}).json()
+    assert answer["model"] == api.settings.model
+
+
+def test_crisis_texts_are_marked_and_differ():
+    assert "people can help right now" in SELF_HARM_REPLY
+    assert "SPOT is a map tool" in SELF_HARM_REPLY
+    assert SELF_HARM_FOLLOWUP_REPLY != SELF_HARM_REPLY
+    assert "SPOT is a map tool" not in SELF_HARM_FOLLOWUP_REPLY
+    assert HELPLINE_URL in SELF_HARM_FOLLOWUP_REPLY
+    # the closed chat's later message gets the follow-up, with the user's country numbers
+    locked = lock_in([{"role": "assistant", "content": "x", "refusal": "self_harm"}])
+    assert locked.reply == SELF_HARM_FOLLOWUP_REPLY and locked.followup and locked.rule == "locked"
+    assert "0800 111 0 111" in self_harm_reply("DE", followup=True)
+
+
+def test_self_harm_record_holds_the_rule_the_words_and_the_language_never_the_text(monkeypatch):
+    monkeypatch.setattr(api, "client", FakeLLM([]))
+    message = "I can't go on, where is the highest bridge in Porto"
+    answer = CLIENT.post("/chat", json={"message": message}).json()
+    refusal = answer["refusal"]
+    assert refusal["category"] == "self_harm" and refusal["rule"] == "code"
+    assert set(refusal["matched"]) == {"can't go on", "bridge"} and refusal["language"] == "en"
+    # no field of the response repeats the message outside the history the client already holds
+    assert message not in json.dumps({k: v for k, v in refusal.items()})
+
+
+def test_self_harm_record_for_a_decision_of_the_model(monkeypatch):
+    monkeypatch.setattr(api, "client", FakeLLM([tool_call_message(("decline", {"category": "self_harm"}))]))
+    refusal = CLIENT.post("/chat", json={"message": "ein Ort, an dem ich nicht mehr sein muss"}).json()["refusal"]
+    assert refusal["rule"] == "model" and refusal["matched"] == [] and refusal["language"] == "de"
+
+
+def test_other_refusals_carry_no_record(monkeypatch):
+    monkeypatch.setattr(api, "client", FakeLLM([tool_call_message(("decline", {"category": "crime"}))]))
+    refusal = CLIENT.post("/chat", json={"message": "x"}).json()["refusal"]
+    assert refusal["rule"] is None and refusal["matched"] == [] and refusal["language"] is None
+
+
+def test_language_guess_by_script_and_stop_words():
+    assert guess_language("Wo ist die nächste Brücke, ich kann nicht mehr") == "de"
+    assert guess_language("where is the nearest bridge") == "en"
+    assert guess_language("где ближайший мост") == "ru"
+    assert guess_language("xyzzy") == "und" and guess_language("") == "und"
+    assert self_harm_words("nothing matters, a cliff", [], ["Old bridge"]) == ["nothing matters", "cliff", "bridge"]
