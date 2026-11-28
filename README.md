@@ -306,8 +306,8 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
 6. A new search is compared with the message once (`spot_chat/coverage.py`): a distance, height
    or number of floors the query has nowhere, an object SPOT knows that the user wrote but the
    query lacks, an object or value read into a vague word ("a place", "a spot"), "X at Y" built
-   as contains, an object left out of a cluster's "each ... apart" distance, a corner that is not
-   50 m. The notes go back to the model, which fixes the query or keeps it; a message with more
+   as contains, an object left out of a cluster's "each ... apart" distance, a corner built as a distance
+   instead of 'intersects'. The notes go back to the model, which fixes the query or keeps it; a message with more
    objects than a search holds gets the `too_many` limit. Edits are not checked.
 7. The reply is plain text: links, HTML and Markdown are removed, a sentence that writes what the
    message told the assistant to write ("reply with ...") is dropped, and a reply that copies,
@@ -679,3 +679,13 @@ to get started. Also see our [Code of Conduct](https://github.com/dw-innovation/
 Licensed under [AGPLv3](./LICENSE).
 
 © Deutsche Welle Research & Cooperation Projects
+
+## Lines, shapes and "A or B" (CAP-c6, CAP-c7, CAP-c12)
+
+- A relation may be `intersects` (two things that meet or cross: a street and the river it crosses, the corner of two
+  streets, a bridge over a railway; no value). "Between A and B" is two distance relations from the object in the
+  middle; a band "along" a named road or river is the area type `along`. An entity may have `alternatives` (other
+  object names that count as the same entity: "a cafe or a bar"); the frontend turns them into one `or` of the tag
+  filters. The rules are a note of the user turn that appears only when the message has such wording
+  (`prompts.shape_hint`), not part of the tools or the system prompt. "On the same street" and "facing" stay a limit
+  (`arrangement`); the `alternatives` limit is gone.
