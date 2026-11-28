@@ -23,7 +23,7 @@ The output is the same YAML the rest of SPOT already consumes, so it plugs into
 - 🛡️ Safeguards: searches with a stated harmful purpose and off-topic messages are declined, with
   a supportive reply and a helpline link for self-harm; signed chat history, plain-text replies,
   a kill switch and an optional second check by a guard model
-- 🚧 Says what a search cannot express (directions, minimum distances, opening hours, …) instead
+- 🚧 Says what a search cannot express (directions, minimum distances, open until a time, …) instead
   of dropping it silently
 - 🤖 Works with any OpenAI-compatible endpoint (GPT-OSS, GPT-5, local Ollama, …) — no fine-tuning
 - 🐳 Stateless, Dockerized HTTP API

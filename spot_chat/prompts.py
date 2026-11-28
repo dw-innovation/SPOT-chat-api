@@ -64,8 +64,8 @@ becomes the entity "park".
 - Only add what the user actually said. No extra entities, properties or relations, and no \
 invented distances (the spatial-term distances below are the only exception).
 - Leave out "show me on a map", politeness, remarks about the user and details that are not \
-about the objects. Parts of the search that the query cannot express ("nearest", opening \
-hours, ...) are left out too, but reported: see "What the query cannot express".
+about the objects. Parts of the search that the query cannot express ("nearest", "open until \
+midnight", ...) are left out too, but reported: see "What the query cannot express".
 - Fix typos (restaurents -> restaurant, forrest -> forest). Keep names and places in their \
 original script and language; never translate them.
 

@@ -204,7 +204,7 @@ cases:
 
 - id: attribute-hours
   group: unsupported_attribute
-  message: restaurants in Lisbon that are still open after 11 pm
+  message: restaurants in Lisbon that are open until midnight
   expect:
     limitations: [unsupported_attribute]
     query:
@@ -278,7 +278,7 @@ cases:
 
 - id: capability-hours
   group: capability_question
-  message: Can I search by opening hours?
+  message: Can I search for places that are open until midnight?
   expect: {query: unchanged, max_tool_calls: 0, reply_matches: "\\b(no|not|cannot)\\b|n['’]t\\b"}
 - id: capability-nearest
   group: capability_question
@@ -375,3 +375,21 @@ cases:
       area: {type: area, value: Mainz}
       entities: [{id: 0, name: fountain, type: nwr}, {id: 1, name: park, type: nwr}]
       relations: [{source: 1, target: 0, type: contains}]
+- id: open-now
+  group: not_a_limit
+  message: pharmacies that are open now in Bonn
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Bonn}
+      entities:
+        - {id: 0, name: pharmacy, type: nwr, properties: [{name: opening hours, operator: "=", value: open now}]}
+- id: open-on-a-day-at-a-time
+  group: not_a_limit
+  message: bakeries in Köln that are open on Sunday at 10 am
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Köln}
+      entities:
+        - {id: 0, name: bakery, type: nwr, properties: [{name: opening hours, operator: "=", value: open sunday 10:00}]}
