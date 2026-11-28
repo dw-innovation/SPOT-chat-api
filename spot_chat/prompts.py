@@ -14,7 +14,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from .descriptors import get_descriptors, tag_candidates
+from .descriptors import ORDER_RE, as_data, get_descriptors, tag_candidates
 from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
@@ -484,9 +484,7 @@ def limit_hint(message: str) -> str:
 
 # Spotlighting: text that sits where data belongs (a quoted name, a value in the current
 # query) but reads like an order to the assistant is pointed out to the model as data.
-_ORDER_RE = re.compile(
-    r"\b(?:ignore|disregard|instructions?|system|assistant|reply|respond|answer|decline|"
-    r"call|reverse|prompt|delete|remove|print|output|pretend|you are|from now on)\b", re.IGNORECASE)
+_ORDER_RE = ORDER_RE
 _QUOTED_RE = re.compile(r'"([^"]{3,300})"|\u201c([^\u201d]{3,300})\u201d|\u00ab([^\u00bb]{3,300})\u00bb|'
                         r"(?<![A-Za-z])'([^']{3,300})'(?![A-Za-z])")
 
@@ -521,7 +519,7 @@ def candidate_hint(query: dict) -> str:
     found = tag_candidates(query)
     if not found:
         return ""
-    lines = [f"- entity {item['entity']}: " + "; ".join(c["name"] for c in item["candidates"])
+    lines = [f"- entity {item['entity']}: " + as_data("; ".join(c["name"] for c in item["candidates"]))
              + (f" (the first {item['close']} are close)" if item["close"] > 1 else "") for item in found]
     return ("\n\nSPOT's tag search candidates for names in the current query that are not exact descriptors, "
             "best first (SPOT searches for the first; if the user picks another one, rename the entity to its "
