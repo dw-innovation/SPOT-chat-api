@@ -414,6 +414,10 @@ python -m bundle_lab.index down                   # stop the lab's containers
   ```bash
   python -m bundle_lab.apply --out data/work/bundles/team/accepted.xlsx      # team_decision = accept
   python -m bundle_lab.apply --rows keep --out data/work/bundles/candidates/keep.xlsx
+  # the tag list itself (a .csv) and a verdict column of its own (Lodestar session 24's `rejudged`):
+  python -m bundle_lab.apply --rows keep --verdict-column rejudged --changes <changes.xlsx> \
+      --sheet ../lodestar/kid2-spot-osm-tag-search-api/datasets/SPOT_OSM-tag-bundles.csv --out list.xlsx
+  # then, in the tag search: python -m app.search_engine.bundle_sheet --from-xlsx list.xlsx
   ```
 - `trial` measures the whole list on the retrieval test, dev and held-out, strict and
   relabelled: each kind alone and left out, all rows, all without the import-blocked rows, and
