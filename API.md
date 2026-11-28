@@ -23,6 +23,7 @@ Interactive docs are at `http://localhost:8000/docs` when `SPOT_DEBUG=1` is set.
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | the language model endpoint |
 | `LLM_MODELS` | comma-separated models a request may choose with `model`; default: only `LLM_MODEL` |
 | `SPOT_TAG_SEARCH_URL` | SPOT's tag search, default `https://tags.findthatspot.io/api/search` |
+| `SPOT_TAG_CANDIDATES` | `on` (default) or `off`: the tag search's candidates for a name in the tools' notes and in `tag_candidates` (CAP-c1) |
 | `SERVICE_TOKEN_SECRET`, `SERVICE_AUTH` | the service token (FE1): `/chat` and `/validate` need `Authorization: Bearer <token>` signed with this secret (16+ characters); `SERVICE_AUTH=off` is for local development only; the server does not start without a secret or `SPOT_API_KEY` |
 | `SPOT_API_KEY` | the older way: a request may carry the header `X-API-Key: <value>` instead of the token |
 | `SPOT_CORS_ORIGINS` | comma-separated origins for browser calls, default `*` |
@@ -84,7 +85,8 @@ Response:
      "arguments": { ... }, "warnings": [], "notes": []}
   ],
   "refusal": null,       // set when the message was declined, see "Declined messages"
-  "limitations": []      // parts of the request the query cannot express, see "Limits"
+  "limitations": [],     // parts of the request the query cannot express, see "Limits"
+  "tag_candidates": []   // names that are not exact SPOT descriptors, see "Tag candidates"
 }
 ```
 
@@ -214,6 +216,25 @@ New categories may be added to both tables; treat an unknown one like the generi
 ```bash
 curl -s localhost:8000/chat -H 'Content-Type: application/json' \
   -d '{"message":"a bakery close to a tram stop in Freiburg"}' | jq .query_yaml -r
+```
+
+### Tag candidates (`tag_candidates`)
+
+For each entity of `query` whose name is not an exact SPOT descriptor: what SPOT's tag search may
+read it as, best first, with scores (0-1). SPOT searches for the first one; renaming the entity to
+another candidate's `name` searches for that one. `close` counts the first candidates that score
+within 5% of each other (1: the first is clearly ahead); the chat then asks the user which one is
+meant. Empty when every name is a descriptor, the tag search cannot be reached, the turn was
+declined, or the server runs with `SPOT_TAG_CANDIDATES=off`. Optional for a frontend, e.g. for
+buttons that rename the entity.
+
+```jsonc
+"tag_candidates": [
+  {"entity": 0, "name": "football field", "close": 2, "candidates": [
+    {"name": "american football field", "score": 0.9364, "descriptors": ["american football field", "gridiron field"]},
+    {"name": "football playing field", "score": 0.9227, "descriptors": ["soccer field", "football pitch"]}
+  ]}
+]
 ```
 
 ## POST /validate

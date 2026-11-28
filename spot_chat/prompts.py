@@ -14,7 +14,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from .descriptors import get_descriptors
+from .descriptors import get_descriptors, tag_candidates, tag_candidates_on
 from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
@@ -38,6 +38,20 @@ def _spatial_terms() -> str:
 def _properties() -> str:
     descriptors = get_descriptors()
     return descriptors.property_prompt_lines() if descriptors else FALLBACK_PROPERTIES
+
+
+# CAP-c1 (Lodestar session 28): how the model uses the tag search's candidates in a tool note. Empty
+# with SPOT_TAG_CANDIDATES=off, which gives the prompt of before.
+CANDIDATES_RULE = (
+    "\n- When a tool note lists SPOT's tag search candidates for a name, follow it: keep the name if the "
+    "first candidate is what the user means, rename the entity to the exact name of the candidate the user "
+    "means if that is another one, and when the note says the first candidates are close and the message "
+    "does not say which one is meant, build the search with the best fit and ask the user which one they "
+    "mean.")
+
+
+def _candidates() -> str:
+    return CANDIDATES_RULE if tag_candidates_on() else ""
 
 
 PROMPT_TEMPLATE = """\
@@ -96,7 +110,7 @@ not split it into two objects ("castle gate" is not a gate in a castle). One exc
 cuisine, religion, denomination, material or colour in front of an object that is not a \
 descriptor together with it becomes a property ("ethiopian restaurant" -> "restaurant" + \
 cuisine = ethiopian; "orthodox church" -> "church" + denomination = orthodox). A detail that the \
-name already says is not repeated as a property.
+name already says is not repeated as a property.{candidates}
 - Objects that another object has or contains are entities of their own, connected with a \
 contains relation: "a campsite with a shower and a sauna in it", "a museum with a cafe \
 inside", "hotels with a car park", "a stadium with a changing room". Only \
@@ -389,7 +403,7 @@ def get_system_prompt() -> str:
     return PROMPT_TEMPLATE.format(
         properties=_properties(), spatial_terms=_spatial_terms(), units=", ".join(UNITS),
         max_entities=MAX_ENTITIES, max_properties=MAX_PROPERTIES,
-        limits=limits_prompt(), refusals=refusal_prompt(),
+        limits=limits_prompt(), refusals=refusal_prompt(), candidates=_candidates(),
     )
 
 
@@ -512,9 +526,25 @@ def data_hint(message: str, query: dict) -> str:
             + "\n".join(f"- \"{t[:200]}\"" for t in found))
 
 
+def candidate_hint(query: dict) -> str:
+    """The tag search's candidates for the names of the current query that are not exact descriptors
+    (CAP-c1), so a follow-up ("I mean the ones for pedestrians") can pick one. By entity id only: the
+    name itself is in the query above, and is not repeated."""
+    if is_empty(query):
+        return ""
+    found = tag_candidates(query)
+    if not found:
+        return ""
+    lines = [f"- entity {item['entity']}: " + "; ".join(c["name"] for c in item["candidates"])
+             + (f" (the first {item['close']} are close)" if item["close"] > 1 else "") for item in found]
+    return ("\n\nSPOT's tag search candidates for names in the current query that are not exact descriptors, "
+            "best first (SPOT searches for the first; if the user picks another one, rename the entity to its "
+            "exact name):\n" + "\n".join(lines))
+
+
 def user_turn(message: str, query: dict) -> str:
     """The latest user message, prefixed with the current query state and followed by the
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message)}{limit_hint(message)}{data_hint(message, query)}")
+            f"{descriptor_hint(message)}{limit_hint(message)}{candidate_hint(query)}{data_hint(message, query)}")

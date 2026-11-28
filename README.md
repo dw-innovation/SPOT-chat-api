@@ -116,6 +116,7 @@ Copy `.env.example` to `.env` and fill it in.
 |----------|-------------|
 | `SPOT_TAG_SEARCH_URL` | Tag search endpoint, default `https://tags.findthatspot.io/api/search`; empty disables it. |
 | `SPOT_TAG_SEARCH_TIMEOUT` | Seconds to wait for the tag search (default `4`); the local table is used if it does not answer. |
+| `SPOT_TAG_CANDIDATES` | `on` (default): the tag search's candidates with scores in the tools' notes, the prompt's rule for them and `tag_candidates` in the API's answer (CAP-c1); `off`: the note and prompt of before (the first three readings, no scores, the user's word always kept). |
 | `SPOT_BUNDLES_PATH` | Tag-bundle table (.csv or .xlsx), default `data/SPOT_OSM-tag-bundles.csv`. |
 | `SPOT_COLOURS_PATH` | Colour table, default `data/spot_colours.csv`. |
 | `SPOT_MAX_ENTITIES`, `SPOT_MAX_PROPERTIES` | Query size: at most `5` objects and `3` details per object by default. |
@@ -265,7 +266,16 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    filled in. A call that breaks a rule changes nothing and comes back with an explanation.
 4. Names are checked against the descriptor tables and the tag search API. The model is told what
    SPOT would search for, or which descriptor the user's own wording matches. A name the user
-   chose stays as written (typos fixed), because SPOT's tag search resolves it afterwards.
+   chose stays as written (typos fixed), because SPOT's tag search resolves it afterwards. For a
+   name that is not an exact descriptor the tool's note lists the tag search's first five
+   candidates with their scores (CAP-c1): the model keeps the name when the first one is what the
+   user means, renames the entity to the candidate's exact name when another one is (also a word
+   in another language that a candidate translates), and, when the first candidates score within
+   5% of each other and the message does not say which is meant, builds the search with the best
+   fit and asks. A follow-up message sees the candidates of the current query's names (by entity
+   id; the note and the hint never repeat a name, which can carry text that reads like an order),
+   so an answer such as "the ones for pedestrians" renames the entity. The API returns the
+   candidates as `tag_candidates`.
 5. The model fixes what the tools reported, then answers in one or two sentences. An empty answer
    (no tool call and no text) before anything changed is asked for once more.
 6. A new search is compared with the message once (`spot_chat/coverage.py`): a distance, height

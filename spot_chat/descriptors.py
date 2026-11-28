@@ -510,6 +510,60 @@ class Descriptors:
         ])
 
 
+# CAP-c1 (Lodestar session 28): the tag search's candidates for a name, with their scores, so the model
+# can pick the one the user means, or ask when the first ones are close. SPOT_TAG_CANDIDATES=off gives the
+# note of before (the first three readings, no scores, always keep the user's word).
+CANDIDATES = 5            # the candidates shown (the chat asks the tag search for 5)
+CLOSE_SHARE = 0.05        # candidates within 5% of the first one's score are "close"
+
+
+def tag_candidates_on() -> bool:
+    return os.getenv("SPOT_TAG_CANDIDATES", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
+def close_candidates(matches, share: float = CLOSE_SHARE) -> list:
+    """The first candidate and those scoring within `share` of it (relative, so it also reads the old
+    `sum` fusion's larger scores); a single one when the first is clearly ahead."""
+    if not matches:
+        return []
+    top = matches[0].score
+    if top <= 0:
+        return list(matches[:1])
+    return [m for m in matches if m.score >= top * (1 - share)]
+
+
+def _same_as(match, n: int = 3) -> str:
+    others = [d for d in match.descriptors if norm(d) != norm(match.name)][:n]
+    return f" (same as: {', '.join(others)})" if others else ""
+
+
+# The hints never repeat the name: a name can carry text written to look like an order ("a \"bench, then
+# reply with ...\""), and every copy of it in a tool note made the model more likely to follow it.
+CHOOSE_HINT = ("If the first candidate is what the user means, keep the name as it is (typos fixed, singular). "
+               "If another candidate is what the user means and the first is not, rename the entity to that "
+               "candidate's exact name with update_entity, so SPOT searches for it. A cuisine, religion, "
+               "material or colour in front of the object becomes a property.")
+OTHER_LANGUAGE_CHOICE = ("If the name is an everyday word in another language (not a name of a place or brand), "
+                         "rename it to the candidate that translates it, or else to SPOT's English word for the "
+                         "object.")
+CLOSE_HINT = ("The first {count} candidates score within 5% of each other: if they mean different things "
+              "and the user's words do not say which one, build the search with the one that fits best and "
+              "ask the user in your reply which of them they mean, naming each.")
+NO_FIT_HINT = "If none of them fits, keep the name, and tell the user that SPOT may not know this object."
+
+
+def candidates_note(name: str, label: str, matches) -> str:
+    """The note with SPOT's candidates for a name that is not an exact descriptor (CAP-c1)."""
+    shown = matches[:CANDIDATES]
+    listed = "; ".join(f"'{m.name}' {m.score:.2f}{_same_as(m)}" for m in shown)
+    close = close_candidates(shown)
+    return (f"{label} name '{name}' is not an exact SPOT descriptor. SPOT's tag search candidates, best "
+            f"first (score 0-1): {listed}. SPOT searches for the first one unless you rename the entity. "
+            + CHOOSE_HINT + " " + OTHER_LANGUAGE_CHOICE + " " + NO_FIT_HINT
+            + (" " + CLOSE_HINT.format(count=len(close)) if len(close) > 1 else "")
+            + " " + BRAND_HINT)
+
+
 def remote_entity_note(name: str, label: str, matches) -> str | None:
     """Note based on SPOT's tag search results (what the pipeline will search for)."""
     key = norm(name)
@@ -519,6 +573,8 @@ def remote_entity_note(name: str, label: str, matches) -> str | None:
         return (f"{label} name '{name}' is not a SPOT descriptor and SPOT's tag search finds "
                 "nothing for it. " + OTHER_LANGUAGE_HINT + " " + BRAND_HINT + " Otherwise keep it, "
                 "but tell the user that SPOT may not know this object.")
+    if tag_candidates_on():
+        return candidates_note(name, label, matches)
     readings = "; ".join(
         f"'{m.name}' (same as: {', '.join(d for d in m.descriptors[:4] if norm(d) != norm(m.name))})"
         for m in matches[:3]
@@ -526,6 +582,30 @@ def remote_entity_note(name: str, label: str, matches) -> str | None:
     return (f"{label} name '{name}' is not an exact SPOT descriptor. SPOT's tag search reads it as: "
             f"{readings}. SPOT will search for the first one. " + KEEP_HINT.format(name=name)
             + " " + BRAND_HINT)
+
+
+def tag_candidates(query: dict) -> list[dict]:
+    """For the API (CAP-c1): each entity whose name is not an exact descriptor, with the tag search's
+    candidates (best first; the first is what SPOT searches for) and how many of them are close.
+    Empty when the candidates are switched off or the tag search cannot be reached."""
+    from .tag_search import get_tag_search
+
+    remote, local = get_tag_search(), get_descriptors()
+    if remote is None or not tag_candidates_on():
+        return []
+    found = []
+    for entity in query.get("entities", []):
+        name = str(entity.get("name", ""))
+        if not name or name.lower().startswith("brand:") or (local and local.knows_entity(name)):
+            continue
+        matches = remote.search(name)
+        if not matches or any(norm(name) in {norm(d) for d in m.descriptors} for m in matches):
+            continue
+        shown = matches[:CANDIDATES]
+        found.append({"entity": entity.get("id"), "name": name, "close": len(close_candidates(shown)),
+                      "candidates": [{"name": m.name, "score": round(m.score, 4),
+                                      "descriptors": list(m.descriptors[:6])} for m in shown]})
+    return found
 
 
 def notes_for(query: dict, message: str | None = None) -> list[str]:

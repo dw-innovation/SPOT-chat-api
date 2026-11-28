@@ -47,6 +47,7 @@ def test_parse_results_dedupes_bundles():
 
 
 def test_remote_note_says_what_spot_will_search(monkeypatch):
+    monkeypatch.setenv("SPOT_TAG_CANDIDATES", "off")      # the note of before CAP-c1 (test_tag_candidates.py)
     with_remote(monkeypatch, {"a": parse_results(REAL_RESPONSE_FOR_A)})
     notes = descriptors_module.notes_for({"entities": [{"id": 0, "name": "a", "type": "nwr"}]})
     assert len(notes) == 1
@@ -274,7 +275,8 @@ def test_message_scan_splits_words_written_as_one():
     assert found.objects == [("fire hose", "firehose"), ("train station", "trainstation")]
 
 
-def test_note_for_an_unknown_name_keeps_the_users_word():
+def test_note_for_an_unknown_name_keeps_the_users_word(monkeypatch):
+    monkeypatch.setenv("SPOT_TAG_CANDIDATES", "off")      # the note of before CAP-c1 (test_tag_candidates.py)
     from spot_chat.descriptors import remote_entity_note
     from spot_chat.tag_search import Match
     matches = (Match("tower", ("tower", "steeple"), "1", 0.9),)
