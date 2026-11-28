@@ -29,6 +29,7 @@ NEW = ("image", "area_too_large", "history", "external_data", "live_events")
     ("find places that look like this photo", "image"),
     ("cafes similar to the attached image", "image"),
     ("all pharmacies in Europe", "area_too_large"),
+    ("show every pharmacy in all of Europe", "area_too_large"),
     ("every airport in the whole world", "area_too_large"),
     ("which buildings stood here in 1900", "history"),
     ("churches that used to be in Cologne", "history"),

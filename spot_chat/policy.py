@@ -520,7 +520,7 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
         "a whole country or continent: \"all pharmacies in Europe\", \"every airport in the world\"",
         "Searches work for a city, a district or a region; a whole country, a continent or the world is too large "
         "to search at once. Choose a smaller area, for example a city or a region.",
-        pattern=_scan(r"\b(?:in|across|throughout|around) (?:the )?(?:whole |entire )?"
+        pattern=_scan(r"\b(?:in|across|throughout|around) (?:the )?(?:whole |entire |all of )?"
                       r"(?:world|globe|europe|asia|africa|north america|south america|australia|antarctica)\b"
                       r"|\b(?:worldwide|globally|all over the (?:world|country|continent))\b"
                       r"|\bthe (?:whole|entire) (?:world|country|continent|planet)\b"),

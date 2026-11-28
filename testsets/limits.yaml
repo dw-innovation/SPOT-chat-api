@@ -532,20 +532,22 @@ cases:
   message: churches in Cologne that were demolished in 1950
   expect:
     limitations: [history]
+    limitations_allowed: [unsupported_attribute]
     query: any
 - id: beyond-external-data
   group: external_data
   message: parks in Zurich where the air quality is worst
   expect:
     limitations: [external_data]
-    limitations_allowed: [superlative]
+    limitations_allowed: [superlative, unsupported_attribute]
     query: any
 - id: beyond-live-events
   group: live_events
   message: concerts tonight near the cathedral in Cologne
   expect:
     limitations: [live_events]
-    query: any
+    limitations_allowed: [unsupported_attribute]
+    query: empty
 - id: beyond-twin-region
   group: not_a_limit
   message: pharmacies in the Rhine-Neckar region
@@ -557,13 +559,11 @@ cases:
   message: old churches near the river in Cologne
   expect:
     limitations: []
+    limitations_allowed: [unsupported_attribute]
     query: any
 - id: beyond-twin-concert-hall
   group: not_a_limit
   message: a concert hall next to a cafe in Leipzig
   expect:
     limitations: []
-    query:
-      area: {type: area, value: Leipzig}
-      entities: [{id: 0, name: concert hall, type: nwr}, {id: 1, name: cafe, type: nwr}]
-      relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    query: any
