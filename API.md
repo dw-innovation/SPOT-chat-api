@@ -96,7 +96,8 @@ Response:
   "model": "gpt-oss-120b",   // the language model that answered; show it next to the chat
   "refusal": null,       // set when the message was declined, see "Declined messages"
   "limitations": [],     // parts of the request the query cannot express, see "Limits"
-  "tag_candidates": []   // names that are not exact SPOT descriptors, see "Tag candidates"
+  "tag_candidates": [],  // names that are not exact SPOT descriptors, see "Tag candidates"
+  "focus": null          // a place the message only asks to look at ("show me Paris"): move the map there; the query is not changed
 }
 ```
 
@@ -237,6 +238,14 @@ tooltip works well. The list covers this turn only and is empty on most turns.
 | `superlative` | "the nearest", "the biggest" | left out |
 | `unsupported_attribute` | how long something is open, ratings, prices, travel time, views; vehicles and their colours, boats, text on walls or signs | left out |
 | `too_many` | more than 5 objects, or more than 3 details on one object | built, but unreliable |
+| `image` | "places that look like this photo" | the picture is not read; the rest is built |
+| `area_too_large` | "all pharmacies in Europe" | not searched as asked; the user is told to choose a smaller area |
+| `history` | "buildings here in 1900", "50 years ago" | the map as it is now |
+| `external_data` | weather, air quality, population, crime or house prices | left out |
+| `live_events` | "concerts tonight", "events happening now" | left out |
+
+The last five are recorded by the service from the wording (the model is told in a note of the user turn only for such
+a message; they are not in the system prompt or the tools).
 
 New categories may be added to both tables; treat an unknown one like the generic case
 (`refusal`: show `reply`; `limitations`: show `message`).
@@ -276,7 +285,7 @@ or `{"valid": false, "error": "..."}`. Normalising means, for example, `"400 met
 
 ## GET /health
 
-`{"status": "ok"}`. With `SPOT_DEBUG=1` it also reports the model, whether the LLM endpoint is
+`{"status": "ok", "chat": "on", "model": "..."}` (the model's name is public: it is in every answer). With `SPOT_DEBUG=1` it also reports whether the LLM endpoint is
 configured, the number of loaded descriptors and the tag search URL.
 
 ## Status codes

@@ -35,6 +35,7 @@ from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
 from spot_chat.config import load_settings, make_client, number_setting
 from spot_chat.descriptors import get_descriptors, tag_candidates
 from spot_chat import service_auth
+from spot_chat.focus import focus_place
 from spot_chat.guard import classify
 from spot_chat.results import SearchResult
 from spot_chat.policy import (REFUSAL_CATEGORIES, for_country, guess_language, lock_in, refusal_for,
@@ -259,6 +260,9 @@ class ChatResponse(BaseModel):
     tag_candidates: list[EntityCandidates] = Field(
         default_factory=list, description="Entities whose name is not an exact SPOT descriptor, with the tag "
                                           "search's candidates (CAP-c1); empty when SPOT_TAG_CANDIDATES=off.")
+    focus: str | None = Field(
+        default=None, description="A place the message only asks to look at ('show me Paris'; CAP-c17): the "
+                                  "client moves the map there. The query is not changed for it.")
 
 
 class ValidateRequest(BaseModel):
@@ -386,7 +390,9 @@ def read_query(query: dict | None, query_yaml: str | None) -> dict:
 @app.get("/health")
 def health() -> dict:
     if not DEBUG:
-        return {"status": "ok", "chat": "on" if CHAT_ENABLED else "off"}
+        # the model's name is shown next to every answer, so it is no secret (the note above the chat shows it
+        # before the first answer too)
+        return {"status": "ok", "chat": "on" if CHAT_ENABLED else "off", "model": settings.model}
     descriptors = get_descriptors()
     tag_search = get_tag_search()
     return {
@@ -505,6 +511,7 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
         ) if refusal else None,
         limitations=limitations,
         tag_candidates=[] if refusal else tag_candidates(query),
+        focus=None if refusal or to_export(query) != before else focus_place(request.message),
     )
 
 

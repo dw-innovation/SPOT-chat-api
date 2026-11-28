@@ -17,7 +17,7 @@ import openai
 from .config import Settings
 from .coverage import missing_parts, too_many_objects
 from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
-                     merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes)
+                     merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes, wording_limits)
 from .prompts import get_system_prompt, internal_terms, quoted_prompt, terms_wanted, user_turn
 from .query import area_names, describe_area
 from .tools import TOOLS, ToolResult, execute_tool, tool_specs
@@ -395,6 +395,7 @@ def run_turn(
                                  {"role": "user", "content": COVERAGE_NUDGE.format(
                                      notes="\n".join(f"- {note}" for note in notes))}]
                     continue
+            limitations = merge_limitations(limitations, wording_limits(user_message))
             if any(r.ok and r.name != "report_limitations" for r in results):
                 limitations = merge_limitations(limitations, missed_limits(user_message, limitations))
                 if any(r.ok and r.name == "new_query" for r in results):

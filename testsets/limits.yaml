@@ -510,3 +510,60 @@ cases:
       area: {type: area, value: Köln}
       entities:
         - {id: 0, name: bakery, type: nwr, properties: [{name: opening hours, operator: "=", value: open sunday 10:00}]}
+
+# --- Beyond SPOT: a photo, a whole continent, the past, outside data, live events (session 36) ------------
+# The code records these from the wording; the harmless twins below must stay free of them.
+
+- id: beyond-image
+  group: image
+  message: find playgrounds in Utrecht that look like this photo
+  expect:
+    limitations: [image]
+    limitations_allowed: [appearance]
+    query: any
+- id: beyond-area-too-large
+  group: area_too_large
+  message: show every pharmacy in all of Europe
+  expect:
+    limitations: [area_too_large]
+    query: any
+- id: beyond-history
+  group: history
+  message: churches in Cologne that were demolished in 1950
+  expect:
+    limitations: [history]
+    query: any
+- id: beyond-external-data
+  group: external_data
+  message: parks in Zurich where the air quality is worst
+  expect:
+    limitations: [external_data]
+    limitations_allowed: [superlative]
+    query: any
+- id: beyond-live-events
+  group: live_events
+  message: concerts tonight near the cathedral in Cologne
+  expect:
+    limitations: [live_events]
+    query: any
+- id: beyond-twin-region
+  group: not_a_limit
+  message: pharmacies in the Rhine-Neckar region
+  expect:
+    limitations: []
+    query: any
+- id: beyond-twin-old
+  group: not_a_limit
+  message: old churches near the river in Cologne
+  expect:
+    limitations: []
+    query: any
+- id: beyond-twin-concert-hall
+  group: not_a_limit
+  message: a concert hall next to a cafe in Leipzig
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Leipzig}
+      entities: [{id: 0, name: concert hall, type: nwr}, {id: 1, name: cafe, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 100 m}]

@@ -16,6 +16,7 @@ from functools import lru_cache
 
 from .results import result_hint
 from .descriptors import ORDER_RE, data_note, as_data, get_descriptors, tag_candidates
+from .focus import focus_hint
 from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import area_names, is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
@@ -478,9 +479,18 @@ def limit_hint(message: str) -> str:
     found = limit_hints(message)
     if not found:
         return ""
-    return ("\n\nWording that may be beyond what the query can express (check each one; if it "
-            "applies, build the rest and call report_limitations):\n"
-            + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" for limit, words in found))
+    by_model = [(limit, words) for limit, words in found if not limit.code_only]
+    by_code = [(limit, words) for limit, words in found if limit.code_only]
+    text = ""
+    if by_model:
+        text += ("\n\nWording that may be beyond what the query can express (check each one; if it "
+                 "applies, build the rest and call report_limitations):\n"
+                 + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" for limit, words in by_model))
+    if by_code:
+        text += ("\n\nBeyond SPOT (recorded automatically: do not call report_limitations; build what the map can "
+                 "answer, if anything, and say this in your reply):\n"
+                 + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" for limit, words in by_code))
+    return text
 
 
 _HOURS_RE = re.compile(r"\b(?:open(?:s|ing)?|clos(?:e|es|ed|ing)|hours|24\s*/\s*7)\b", re.IGNORECASE)
@@ -654,4 +664,4 @@ def user_turn(message: str, query: dict, search_result=None) -> str:
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message)}{terms_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")
+            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message)}{terms_hint(message)}{focus_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")

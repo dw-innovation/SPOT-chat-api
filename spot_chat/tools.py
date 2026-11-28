@@ -36,7 +36,7 @@ from .query import (
     warnings_for,
 )
 from .descriptors import first_candidate_rename, get_descriptors, norm, notes_for
-from .policy import LIMITS, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
+from .policy import LIMITS, model_limits, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
 from .schema import OPERATORS, UNITS, as_written
 
 # --------------------------------------------------------------------------- #
@@ -596,7 +596,7 @@ def _not_a_limit(item: dict) -> bool:
         "items": {
             "type": "object",
             "properties": {
-                "category": {"type": "string", "enum": list(LIMITS)},
+                "category": {"type": "string", "enum": model_limits()},
                 "detail": {
                     "type": "string",
                     "description": "The user's words for that part, e.g. 'at least 500 m from', "

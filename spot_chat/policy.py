@@ -431,6 +431,7 @@ class Limit:
     message: str               # shown to the user (API field `limitations[].message`)
     instead: str = ""          # what the model builds instead; empty = not listed in the prompt
     pattern: re.Pattern | None = None    # light scan of the user message, English only
+    code_only: bool = False    # recorded by the code from the wording, not by a tool call of the model
 
 
 def _scan(pattern: str) -> re.Pattern:
@@ -504,6 +505,57 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
               r"wash|lane|depot|garage|parking|track|line|dealer|rental|repair|bridge))"
               r"|\bon (?:a |the )?(?:boats?|ships?)\b"
               r"|\b(?:on|written on) (?:a|the) (?:wall|sign)\b|\b(?:the phrase|the words|saying)\b")),
+    # The five limits below are told to the model only for a message with such wording (a note of the user turn)
+    # and recorded by the code: the system prompt and the tools' schemas stay as they were (CAP, session 36).
+    Limit(
+        "image",
+        "a photo or picture as the search: \"find places that look like this photo\", \"from the attached image\"",
+        "SPOT searches map data by words, not by a photo or an image; describe what you are looking for instead.",
+        pattern=_scan(r"\b(?:this|the attached|my|the uploaded|that) (?:photo|picture|image|screenshot)\b"
+                      r"|\b(?:photo|picture|image|screenshot) (?:of|that i|i (?:took|uploaded|attached))\b"
+                      r"|\blook(?:s|ing)? like (?:this|the) (?:photo|picture|image)\b"),
+        code_only=True),
+    Limit(
+        "area_too_large",
+        "a whole country or continent: \"all pharmacies in Europe\", \"every airport in the world\"",
+        "Searches work for a city, a district or a region; a whole country, a continent or the world is too large "
+        "to search at once. Choose a smaller area, for example a city or a region.",
+        pattern=_scan(r"\b(?:in|across|throughout|around) (?:the )?(?:whole |entire )?"
+                      r"(?:world|globe|europe|asia|africa|north america|south america|australia|antarctica)\b"
+                      r"|\b(?:worldwide|globally|all over the (?:world|country|continent))\b"
+                      r"|\bthe (?:whole|entire) (?:world|country|continent|planet)\b"),
+        code_only=True),
+    Limit(
+        "history",
+        "how a place used to be: \"which buildings stood here in 1900\", \"before the war\", \"50 years ago\"",
+        "SPOT searches the map as it is now; older states of the map, what a place used to be and changes over "
+        "time are not part of the search.",
+        pattern=_scan(r"\b(?:in|from|before|until|since) (?:the )?(?:1[0-9]{3}|20[01][0-9])\b"
+                      r"|\b\d+ (?:years?|decades?|centuries) ago\b|\bused to (?:be|stand|exist|have)\b"
+                      r"|\b(?:formerly|historic(?:al)? (?:state|map|version)|before the war|no longer exist\w*)\b"
+                      r"|\b(?:demolished|torn down) (?:in|since|before)\b"),
+        code_only=True),
+    Limit(
+        "external_data",
+        "data that is not on the map: weather, traffic, population, prices of homes, air quality, crime figures",
+        "SPOT searches what is mapped in OpenStreetMap; weather, traffic, population, air quality, crime or "
+        "property figures and other outside data are not part of it.",
+        pattern=_scan(r"\b(?:weather|temperature|rain(?:fall)?|forecast|air quality|pollution levels?|"
+                      r"traffic (?:jams?|levels?|conditions?)|population (?:density|of|figures?)|"
+                      r"inhabitants|crime (?:rate|statistics|figures)|house prices|rent(?:al)? prices|"
+                      r"unemployment|noise levels?)\b"),
+        code_only=True),
+    Limit(
+        "live_events",
+        "what is happening now: \"concerts tonight\", \"events happening now\", \"current road works\"",
+        "SPOT has no live data: events, current road works, queues or delays are not part "
+        "of the search.",
+        pattern=_scan(r"\b(?:concerts?|events?|festivals?|markets?|matches|games?|shows?|parades?)"
+                      r" (?:tonight|today|this (?:week|weekend|evening)|right now|happening now)\b"
+                      r"|\b(?:happening|going on) (?:right )?now\b|\blive (?:events?|traffic|scores?)\b"
+                      r"|\bcurrently (?:running|happening)\b|\b(?:road ?works|roadworks) (?:today|now)\b"
+                      r"|\bcurrent (?:road ?works|roadworks|delays|queues)\b"),
+        code_only=True),
     Limit(
         "too_many",
         "",
@@ -516,6 +568,11 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
 
 # Spatial terms whose direction is lost when they become a distance.
 DIRECTIONAL_TERMS = frozenset({"in front of", "behind", "right of", "left of"})
+
+
+def model_limits() -> list[str]:
+    """The limits the model reports with the tool; the others are recorded by the code from the wording."""
+    return [name for name, limit in LIMITS.items() if not limit.code_only]
 
 
 def limitation(category, detail="") -> dict:
@@ -569,6 +626,12 @@ def missed_limits(message: str, limitations: list[dict]) -> list[dict]:
         return []
     match = _CLEAR_RANKING_RE.search(message)
     return [limitation("superlative", match.group(1).strip())] if match else []
+
+
+def wording_limits(message: str) -> list[dict]:
+    """The limits that only the code records (a photo, a whole continent, the past, outside data, live events):
+    each one the wording of the message points to."""
+    return [limitation(limit.name, words) for limit, words in limit_hints(message) if limit.code_only]
 
 
 def limit_hints(message: str) -> list[tuple[Limit, str]]:
