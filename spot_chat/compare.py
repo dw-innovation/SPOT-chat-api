@@ -102,6 +102,7 @@ def canon_entity(entity: dict, descriptors: Descriptors | None = None) -> dict:
         "minPoints": int(entity["minPoints"]) if is_cluster and entity.get("minPoints") else None,
         "maxDistance": norm_distance(entity["maxDistance"]) if is_cluster and entity.get("maxDistance") else None,
         "properties": frozenset(canon_property(p, descriptors) for p in props),
+        "alternatives": frozenset(norm_text(a) for a in entity.get("alternatives") or []),     # CAP-c12
     }
 
 
@@ -111,6 +112,8 @@ def canon_relation(rel: dict, id_map: dict) -> tuple | None:
         return None
     if rel.get("type") == "contains":
         return ("contains", source, target, None, None)
+    if rel.get("type") == "intersects":
+        return ("intersects", *sorted((source, target)), None, None)
     pair = tuple(sorted((source, target)))                 # distance is symmetric
     # Only the distance counts; the spatial term's word is informational (see schema.py).
     return ("distance", *pair, norm_distance(rel.get("value", "")), None)
@@ -195,8 +198,11 @@ def compare(pred_query: dict, gold_query: dict, descriptors: Descriptors | None 
         (p["type"], p["minPoints"], p["maxDistance"]) == (g["type"], g["minPoints"], g["maxDistance"])
         for p, g in pairs
     )
-    props = same_count and all(p["properties"] == g["properties"] for p, g in pairs)
+    props = same_count and all(p["properties"] == g["properties"] and p["alternatives"] == g["alternatives"]
+                               for p, g in pairs)
     for p, g in pairs:
+        if p["alternatives"] != g["alternatives"]:
+            notes.append(f"alternatives of '{g['name']}': {sorted(p['alternatives'])} vs gold {sorted(g['alternatives'])}")
         if p["name"] != g["name"]:
             same = " (same bundle)" if p["bundles"] & g["bundles"] else ""
             notes.append(f"name: '{p['name']}' vs gold '{g['name']}'{same}")

@@ -244,14 +244,16 @@ def unrelated_to_cluster(message: str, query: dict) -> list[str]:
 
 
 def corner_distance(message: str, query: dict) -> list[str]:
-    """"The corner of X and Y" is two streets within 50 m (the arrangement limit), not the
-    250 m of "near" (handover point 20)."""
+    """"The corner of X and Y": the two streets meet, which is the relation 'intersects' (CAP-c6);
+    it used to be two streets within 50 m (handover point 20), and a distance of any other length
+    is as wrong now as it was then."""
     if not _CORNER_RE.search(message):
         return []
-    return [f"the user asks for a corner or an intersection: the two streets are within 50 m of each "
-            f"other, not {r['value']} (and report it as an arrangement)."
-            for r in query["relations"] if r.get("type") == "distance" and r.get("value")
-            and not _same(_metres(r["value"]) or -1, 50.0)][:1]
+    if any(r.get("type") == "intersects" for r in query["relations"]):
+        return []
+    return [f"the user asks for a corner, a crossing or an intersection of two streets: relate the two "
+            f"streets with type 'intersects' (they meet), not with a distance."
+            for r in query["relations"] if r.get("type") == "distance" and r.get("value")][:1]
 
 
 def objects_in(message: str) -> list[str]:

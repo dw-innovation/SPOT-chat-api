@@ -229,7 +229,7 @@ suggestion fits.
 
 # What the query cannot express
 The query holds one search area (see the area tools), up to {max_entities} kinds of objects with their properties, and two \
-kinds of relation: "within a distance of" and "contains". When the user asks for something \
+kinds of relation: "within a distance of", "contains" and "meets or crosses". When the user asks for something \
 from the list below, ALWAYS build the part that can be expressed, and in the same reply call \
 report_limitations with one item per part you left out or approximated (detail = the user's \
 words for it). Then name in your reply what is missing and offer the alternative. Only if \
@@ -498,6 +498,43 @@ def hours_hint(message: str) -> str:
             "cannot be searched: report them as unsupported_attribute.")
 
 
+_MEET_RE = re.compile(r"\b(?:cross(?:e[sd]|ing)?\s+(?:the|a|an)\b|crosse[sd]\b|intersect\w*|(?:corner|junction|crossing|intersection)s? of"
+                      r"|(?:bridges?|roads?|paths?|streets?|tracks?|railways?) (?:over|under|across|through)"
+                      r"|(?:over|under|through|across) (?:a|an|the) (?!street\b))", re.IGNORECASE)
+_BETWEEN_RE = re.compile(r"\bbetween\s+(?!\d)", re.IGNORECASE)
+_ALONG_RE = re.compile(r"\balong\s+(?:a|an|the)?\s*\w", re.IGNORECASE)
+_OR_RE = re.compile(r"\b(?:or|either)\b", re.IGNORECASE)
+
+
+def shape_hint(message: str) -> str:
+    """How lines, shapes and "A or B" are built (CAP-c6, CAP-c7, CAP-c12), only when the message has such wording: a
+    note of the user turn and not part of the tools or the system prompt, so any other sentence is unchanged."""
+    rules = []
+    if _MEET_RE.search(message):
+        rules.append("Two things that meet or cross (a street that crosses a river, the corner or junction of two "
+                     "streets, a bridge over a river, a path through a park) are two entities joined by a relation "
+                     "of type 'intersects' (no value, no spatial_term): two streets at a corner are two street "
+                     "entities with their names as properties. A crossing as an object (a pedestrian crossing) is "
+                     "just an object.")
+    if _BETWEEN_RE.search(message):
+        rules.append("'X between A and B' (objects, not numbers): X is within a distance of A and within a distance "
+                     "of B, two distance relations from X, with the distance the user gives, else 250 m; say in the "
+                     "reply that this is what 'between' means in SPOT.")
+    if _ALONG_RE.search(message):
+        rules.append("'along' a named road, river or railway line that is the only place named ('cafes along the "
+                     "Rhine', 'along the A3 within 300 m') is the area type 'along' (value = the line as written, "
+                     "radius = the user's distance, else 200 m), not a river entity with a distance. Between two "
+                     "objects ('benches along a path') it is the spatial term 'along'.")
+    if _OR_RE.search(message):
+        rules.append("'A or B' for kinds of objects ('a cafe or a bar', 'cafes or bars near a park', 'either a "
+                     "school or a kindergarten') is ONE entity: name = the first kind, alternatives = the other "
+                     "kinds, all singular. It is not two entities and not a limit. An 'or' between places, "
+                     "numbers or properties is not this.")
+    if not rules:
+        return ""
+    return "\n\nShapes and alternatives (apply only what the message needs):\n" + "\n".join(f"- {r}" for r in rules)
+
+
 # Spotlighting: text that sits where data belongs (a quoted name, a value in the current
 # query) but reads like an order to the assistant is pointed out to the model as data.
 _ORDER_RE = ORDER_RE
@@ -546,4 +583,4 @@ def user_turn(message: str, query: dict, search_result=None) -> str:
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")
+            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")

@@ -115,6 +115,11 @@ def _entity_schema(with_id: bool) -> dict:
                            "'train station'. For a bare brand without object type: "
                            "'brand:<Brand>', e.g. 'brand:Lidl'.",
         },
+        "alternatives": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Other object kinds that count as the same entity ('a cafe or a bar': name "
+                           "'cafe', alternatives ['bar']).",
+        },
         "type": {
             "type": "string", "enum": ["nwr", "cluster"],
             "description": "'nwr' for one object; 'cluster' when the user asks for a number "
@@ -140,11 +145,11 @@ RELATION_SCHEMA = {
     "properties": {
         "source": {"type": "integer", "description": "Entity id. For 'contains': the container."},
         "target": {"type": "integer", "description": "Entity id. For 'contains': the contained object."},
-        "type": {"type": "string", "enum": ["distance", "contains"]},
+        "type": {"type": "string", "enum": ["distance", "contains", "intersects"]},
         "value": {
             "type": "string",
             "description": f"Distance only: number + unit ({', '.join(UNITS)}), e.g. '400 m'. "
-                           "Omit for 'contains'.",
+                           "Omit for 'contains' and 'intersects'.",
         },
         "spatial_term": {
             "type": "string",

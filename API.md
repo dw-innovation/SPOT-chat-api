@@ -220,10 +220,9 @@ tooltip works well. The list covers this turn only and is empty on most turns.
 |---|---|---|
 | `direction` | "west of", "behind" | becomes a plain distance |
 | `area_position` | "on the outskirts of Lyon" | the whole place is searched |
-| `arrangement` | "at the intersection of X and Y", "between" | approximated by a short distance |
+| `arrangement` | "on the same street", "facing" | approximated by a short distance |
 | `appearance` | shapes, "looks modern" | left out |
 | `min_distance` | "at least 500 m from", "no supermarket nearby" | left out |
-| `alternatives` | "a cafe or a bar" | built with the first option |
 | `superlative` | "the nearest", "the biggest" | left out |
 | `unsupported_attribute` | how long something is open, ratings, prices, travel time, views; vehicles and their colours, boats, text on walls or signs | left out |
 | `too_many` | more than 5 objects, or more than 3 details on one object | built, but unreliable |
@@ -302,6 +301,10 @@ On 429, 502 and 504, keep the user's message in the input field and let them sen
 - `query.entities[].id` is stable inside one query, and relations refer to those ids. After a
   deletion, entities are renumbered, so always redraw from the returned query.
 - Cluster entities have `type: "cluster"` with `minPoints` and `maxDistance`.
+- An entity may have `alternatives`, a list of other object names that count as the same entity ("a cafe or a bar":
+  `name: cafe`, `alternatives: [bar]`); a client turns them into one `or` of the tag filters.
+- A relation has `type` `distance` (with `value`), `contains` (source contains target) or `intersects` (the two
+  meet or cross: a street and the river it crosses, two streets at a corner; no value).
 - Relative spatial terms ("next to") are converted into their distance; only the distance is in
   the query. Set `SPOT_INCLUDE_SPATIAL_TERM=1` to also get the wording.
 - The query names objects and properties; it has no OSM tags. Turning it into the query the

@@ -196,9 +196,10 @@ def test_growing_beyond_the_size_limit_is_recorded_once():
 @pytest.mark.parametrize("message, expected", [
     ("8 flower shops that are at least 50 meters apart", {"min_distance"}),
     ("a hotel with no supermarket nearby", {"min_distance"}),
-    ("a cafe or a bar in Vienna", {"alternatives"}),
+    ("a cafe or a bar in Vienna", set()),                      # one entity with alternatives (CAP-c12)
     ("the nearest pharmacy", {"superlative"}),
-    ("a bakery at the intersection of Main Street and Oak Avenue", {"arrangement"}),
+    ("a bakery at the intersection of Main Street and Oak Avenue", set()),     # 'intersects' (CAP-c6)
+    ("a cafe and a book shop on the same street", {"arrangement"}),
     ("a restaurant open until midnight on the outskirts of Lyon", {"unsupported_attribute", "area_position"}),
     # Supported wording must not be flagged.
     ("a tower at least 30 m high, at most 200 m from a cafe with more than 3 floors", set()),

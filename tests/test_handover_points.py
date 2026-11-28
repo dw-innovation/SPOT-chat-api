@@ -114,12 +114,16 @@ def test_hand20_too_many_reaches_the_reply_of_a_turn():
     assert [item["category"] for item in reply.limitations] == ["too_many"]
 
 
-def test_hand20_a_corner_is_fifty_metres():
+def test_hand20_a_corner_is_where_the_streets_meet():
+    # CAP-c6: it was "two streets within 50 m"; the streets meet now
     streets = [{"name": "street", "type": "nwr"}, {"name": "street", "type": "nwr"}]
+    message = "the corner of Hauptstraße and Bahnhofstraße"
     near = build_query({"type": "bbox"}, streets, [{"source": 0, "target": 1, "type": "distance", "value": "250 m"}])
-    assert corner_distance("the corner of Hauptstraße and Bahnhofstraße", near)
+    assert corner_distance(message, near)
     fifty = build_query({"type": "bbox"}, streets, [{"source": 0, "target": 1, "type": "distance", "value": "50 m"}])
-    assert corner_distance("the corner of Hauptstraße and Bahnhofstraße", fifty) == []
+    assert corner_distance(message, fifty)
+    meet = build_query({"type": "bbox"}, streets, [{"source": 0, "target": 1, "type": "intersects"}])
+    assert corner_distance(message, meet) == []
 
 
 # --- 21: a summary or a translation of the instructions is withheld too --------------------------

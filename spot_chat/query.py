@@ -326,6 +326,29 @@ def merge_properties(existing: list[dict], new: list[dict]) -> list[dict]:
 NOT_AN_OBJECT = frozenset({"something", "anything", "thing", "object", "stuff", "item"})
 
 
+MAX_ALTERNATIVES = 4      # "a cafe, a bar, a pub or a club": one name and up to four others
+
+
+def _alternatives(raw, name: str) -> list[str]:
+    """The other object kinds of "A or B" (CAP-c12): one entity that is any of them. Names as for
+    an entity name, without repeats and without the entity's own."""
+    if raw in (None, "", []):
+        return []
+    if not isinstance(raw, list):
+        raise QueryError(f"alternatives of '{name}' must be a list of object names")
+    found = []
+    for item in raw:
+        other = _text(item or "", "an alternative name")
+        if not other or other.lower() == name.lower() or other.lower() in (f.lower() for f in found):
+            continue
+        if "=" in other or ":" in other:
+            raise QueryError(f"alternative '{other}' looks like an OpenStreetMap tag; use the user's words in singular")
+        found.append(other)
+    if len(found) > MAX_ALTERNATIVES:
+        raise QueryError(f"at most {MAX_ALTERNATIVES} alternatives of one object")
+    return found
+
+
 def normalize_entity(raw, entity_id: int) -> dict:
     if not isinstance(raw, dict):
         raise QueryError("each entity must be an object with at least a name")
@@ -363,6 +386,10 @@ def normalize_entity(raw, entity_id: int) -> dict:
         entity["minPoints"] = min_points
         if raw.get("maxDistance"):
             entity["maxDistance"] = _cluster_distance(raw["maxDistance"], name)
+
+    alternatives = _alternatives(raw.get("alternatives"), name)
+    if alternatives:
+        entity["alternatives"] = alternatives
 
     props = raw.get("properties") or []
     if not isinstance(props, list):
@@ -416,8 +443,10 @@ def normalize_relation(raw, entity_ids: set[int]) -> dict:
         rel_type = "distance" if raw.get("value") or raw.get("spatial_term") else ""
     if rel_type == "contains":
         return {"source": source, "target": target, "type": "contains"}
+    if rel_type == "intersects":                   # CAP-c6: they meet or cross; no distance, no direction
+        return {"source": source, "target": target, "type": "intersects"}
     if rel_type != "distance":
-        raise QueryError(f"relation type '{rel_type}' is not allowed; use 'distance' or 'contains'")
+        raise QueryError(f"relation type '{rel_type}' is not allowed; use 'distance', 'contains' or 'intersects'")
 
     relation = {"source": source, "target": target, "type": "distance"}
     term, default = (None, None)
@@ -553,7 +582,7 @@ def build_query(area, entities, relations) -> dict:
 # YAML
 # --------------------------------------------------------------------------- #
 
-_ENTITY_KEY_ORDER = ("id", "name", "type", "minPoints", "maxDistance", "properties")
+_ENTITY_KEY_ORDER = ("id", "name", "alternatives", "type", "minPoints", "maxDistance", "properties")
 _RELATION_KEY_ORDER = ("source", "target", "type", "value") + (
     ("spatial_term",) if INCLUDE_SPATIAL_TERM else ())
 
