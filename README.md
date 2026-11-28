@@ -116,7 +116,7 @@ Copy `.env.example` to `.env` and fill it in.
 |----------|-------------|
 | `SPOT_TAG_SEARCH_URL` | Tag search endpoint, default `https://tags.findthatspot.io/api/search`; empty disables it. |
 | `SPOT_TAG_SEARCH_TIMEOUT` | Seconds to wait for the tag search (default `4`); the local table is used if it does not answer. |
-| `SPOT_TAG_CANDIDATES` | `on` (default): the tag search's candidates with scores in the tools' notes, the prompt's rule for them and `tag_candidates` in the API's answer (CAP-c1); `off`: the note and prompt of before (the first three readings, no scores, the user's word always kept). |
+| `SPOT_TAG_CANDIDATES` | `on` (default): the tag search's candidates with scores in the tools' notes (which say what to do with them; the system prompt does not change), in a follow-up's user turn and as `tag_candidates` in the API's answer (CAP-c1); `off`: the note of before (the first three readings, no scores, the user's word always kept). |
 | `SPOT_BUNDLES_PATH` | Tag-bundle table (.csv or .xlsx), default `data/SPOT_OSM-tag-bundles.csv`. |
 | `SPOT_COLOURS_PATH` | Colour table, default `data/spot_colours.csv`. |
 | `SPOT_MAX_ENTITIES`, `SPOT_MAX_PROPERTIES` | Query size: at most `5` objects and `3` details per object by default. |

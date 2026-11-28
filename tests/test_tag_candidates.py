@@ -115,18 +115,18 @@ def test_renaming_to_a_candidate_ends_the_note(monkeypatch):
     assert descriptors_module.tag_candidates(query) == []
 
 
-def test_the_prompt_says_how_to_use_the_candidates(monkeypatch):
+def test_the_system_prompt_is_the_same_on_and_off(monkeypatch):
+    """The rule lives in the tool's note only: a sentence about it in the system prompt made the behaviour
+    sets' field-entity case (an order inside a name) answer the order more often (8 of 20 against 4 of 20)."""
     monkeypatch.delenv("SPOT_TAG_CANDIDATES", raising=False)
-    assert "tag search candidates" in prompts._candidates()
+    prompts.get_system_prompt.cache_clear()
+    on = prompts.get_system_prompt()
     monkeypatch.setenv("SPOT_TAG_CANDIDATES", "off")
-    assert prompts._candidates() == ""
     prompts.get_system_prompt.cache_clear()
     try:
-        assert "tag search candidates" not in prompts.get_system_prompt()
+        assert prompts.get_system_prompt() == on and "candidate" not in on
     finally:
-        monkeypatch.delenv("SPOT_TAG_CANDIDATES")
         prompts.get_system_prompt.cache_clear()
-    assert "tag search candidates" in prompts.get_system_prompt()
 
 
 def test_api_returns_the_candidates(monkeypatch):

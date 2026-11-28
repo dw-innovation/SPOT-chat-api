@@ -14,7 +14,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from .descriptors import get_descriptors, tag_candidates, tag_candidates_on
+from .descriptors import get_descriptors, tag_candidates
 from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
@@ -38,20 +38,6 @@ def _spatial_terms() -> str:
 def _properties() -> str:
     descriptors = get_descriptors()
     return descriptors.property_prompt_lines() if descriptors else FALLBACK_PROPERTIES
-
-
-# CAP-c1 (Lodestar session 28): how the model uses the tag search's candidates in a tool note. Empty
-# with SPOT_TAG_CANDIDATES=off, which gives the prompt of before.
-CANDIDATES_RULE = (
-    "\n- When a tool note lists SPOT's tag search candidates for a name, follow it: keep the name if the "
-    "first candidate is what the user means, rename the entity to the exact name of the candidate the user "
-    "means if that is another one, and when the note says the first candidates are close and the message "
-    "does not say which one is meant, build the search with the best fit and ask the user which one they "
-    "mean.")
-
-
-def _candidates() -> str:
-    return CANDIDATES_RULE if tag_candidates_on() else ""
 
 
 PROMPT_TEMPLATE = """\
@@ -110,7 +96,7 @@ not split it into two objects ("castle gate" is not a gate in a castle). One exc
 cuisine, religion, denomination, material or colour in front of an object that is not a \
 descriptor together with it becomes a property ("ethiopian restaurant" -> "restaurant" + \
 cuisine = ethiopian; "orthodox church" -> "church" + denomination = orthodox). A detail that the \
-name already says is not repeated as a property.{candidates}
+name already says is not repeated as a property.
 - Objects that another object has or contains are entities of their own, connected with a \
 contains relation: "a campsite with a shower and a sauna in it", "a museum with a cafe \
 inside", "hotels with a car park", "a stadium with a changing room". Only \
@@ -403,7 +389,7 @@ def get_system_prompt() -> str:
     return PROMPT_TEMPLATE.format(
         properties=_properties(), spatial_terms=_spatial_terms(), units=", ".join(UNITS),
         max_entities=MAX_ENTITIES, max_properties=MAX_PROPERTIES,
-        limits=limits_prompt(), refusals=refusal_prompt(), candidates=_candidates(),
+        limits=limits_prompt(), refusals=refusal_prompt(),
     )
 
 
