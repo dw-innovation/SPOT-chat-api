@@ -53,7 +53,8 @@ MODEL_UNREACHABLE = "The language model could not be reached. Please try again i
 TURN_TOO_SLOW = "That took too long. Please try again, or describe the search in fewer words."
 
 
-def build_messages(conversation: list[dict], user_message: str, query: dict, history_turns: int) -> list[dict]:
+def build_messages(conversation: list[dict], user_message: str, query: dict, history_turns: int,
+                   search_result=None) -> list[dict]:
     """System prompt + recent text-only history + the new message with the current query."""
     # The history comes from the client. Only chat turns are passed on, so a forged `system`
     # or `tool` turn never reaches the model.
@@ -63,7 +64,7 @@ def build_messages(conversation: list[dict], user_message: str, query: dict, his
     return [
         {"role": "system", "content": get_system_prompt()},
         *({"role": turn["role"], "content": turn["content"]} for turn in recent),   # no markers
-        {"role": "user", "content": user_turn(user_message, query)},
+        {"role": "user", "content": user_turn(user_message, query, search_result)},
     ]
 
 
@@ -281,6 +282,7 @@ def run_turn(
     query: dict,
     model: str | None = None,
     require_tool: bool = False,
+    search_result=None,
 ) -> Iterator[Event]:
     """Process one user message. Yields a ToolEvent per tool call and ends with a
     ReplyEvent or ErrorEvent. Never mutates `query`; events carry the new state.
@@ -302,7 +304,7 @@ def run_turn(
         return
 
     start_query = query
-    messages = build_messages(conversation, user_message, query, settings.history_turns)
+    messages = build_messages(conversation, user_message, query, settings.history_turns, search_result)
     results: list[ToolResult] = []
     limitations: list[dict] = []
     plain_refusal = None       # a refusal in plain text that the model was asked to classify

@@ -36,6 +36,7 @@ from spot_chat.config import load_settings, make_client, number_setting
 from spot_chat.descriptors import get_descriptors, tag_candidates
 from spot_chat import service_auth
 from spot_chat.guard import classify
+from spot_chat.results import SearchResult
 from spot_chat.policy import REFUSAL_CATEGORIES, for_country, lock_in, refusal_for
 from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
@@ -176,6 +177,10 @@ class ChatRequest(BaseModel):
     history: list[Message] = Field(
         default_factory=list, max_length=MAX_HISTORY_MESSAGES, description="Earlier turns, oldest first.")
     model: str | None = Field(default=None, description="One of the models the server offers (LLM_MODELS).")
+    search_result: SearchResult | None = Field(
+        default=None,
+        description="What the last search of the current query found (counts, a cut, a large area's counts, "
+                    "up to five examples). The chat answers questions about the results from it. Never logged.")
     country: str | None = Field(
         default=None, pattern=r"^[A-Za-z]{2}$",
         description="Where the user is, as a two-letter ISO 3166-1 code (e.g. DE). Optional; only "
@@ -407,7 +412,8 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     conversation = [m.model_dump() for m in request.history]
     reply, tool_calls, refusal, limitations = "", [], None, []
 
-    for event in run_turn(client, settings, conversation, request.message, query, model=request.model):
+    for event in run_turn(client, settings, conversation, request.message, query, model=request.model,
+                          search_result=request.search_result):
         query = event.query
         if isinstance(event, ToolEvent):
             result = event.result

@@ -69,7 +69,7 @@ def test_low3_a_long_reply_fits_the_history_limit(monkeypatch):
     from spot_chat.agent import ReplyEvent
     long_reply = "y" * (api.MAX_HISTORY_CHARS + 50)
 
-    def fake_turn(client, settings, conversation, message, query, model=None):
+    def fake_turn(client, settings, conversation, message, query, model=None, search_result=None):
         yield ReplyEvent(query=query, text=long_reply, refusal=None, limitations=[])
 
     monkeypatch.setattr(api, "run_turn", fake_turn)

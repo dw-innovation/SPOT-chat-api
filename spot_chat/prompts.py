@@ -14,6 +14,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from .results import result_hint
 from .descriptors import ORDER_RE, data_note, as_data, get_descriptors, tag_candidates
 from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import area_names, is_empty, to_yaml
@@ -525,9 +526,9 @@ def candidate_hint(query: dict) -> str:
             "exact name):\n" + "\n".join(lines))
 
 
-def user_turn(message: str, query: dict) -> str:
+def user_turn(message: str, query: dict, search_result=None) -> str:
     """The latest user message, prefixed with the current query state and followed by the
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message)}{limit_hint(message)}{candidate_hint(query)}{data_hint(message, query)}")
+            f"{descriptor_hint(message)}{limit_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")
