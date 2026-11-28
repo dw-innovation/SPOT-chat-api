@@ -60,3 +60,17 @@ def test_opening_until_a_time_is_a_limit_and_open_at_a_time_is_not():
         assert scan.search(message), message
     for message in ("pharmacies open now in Bonn", "bakeries open on Sunday in Köln", "a bar open after 10 pm"):
         assert not scan.search(message), message
+
+
+def test_the_hours_note_is_in_the_user_turn_only_when_the_message_talks_about_hours():
+    from spot_chat.prompts import user_turn
+    from spot_chat.query import empty_query
+    asked = user_turn("pharmacies open now in Bonn", empty_query())
+    assert "'opening hours' with operator '='" in asked and "open 22:00" in asked
+    assert "opening hours" not in user_turn("pharmacies in Bonn", empty_query()).lower()
+    assert "opening hours" not in user_turn("a bar with outdoor seating next to a park", empty_query()).lower()
+
+
+def test_the_property_tool_note_is_as_before():
+    from spot_chat.tools import PROPERTY_SCHEMA
+    assert "opening" not in PROPERTY_SCHEMA["properties"]["value"]["description"].lower()

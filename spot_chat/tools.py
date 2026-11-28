@@ -99,11 +99,7 @@ PROPERTY_SCHEMA = {
                            "them with one '*' at that end ('Lo*' starts with Lo, '*bahnhof' ends with "
                            "bahnhof); otherwise only the letters, no '*'. A name is also read in the "
                            "object's other names and languages, and 'ae'/'ä', 'oe'/'ö', 'ue'/'ü', "
-                           "'ss'/'ß' are the same: give it as the user wrote it. For 'opening hours' "
-                           "(operator '='): 'open now', 'open 14:30', 'open sunday' or 'open sunday "
-                           "14:30', with a weekday name and a 24-hour time; 'open after 10 pm' is "
-                           "'open 22:00'; 'open late', 'until midnight', dates and 'tomorrow' cannot "
-                           "be searched (report them).",
+                           "'ss'/'ß' are the same: give it as the user wrote it.",
         },
     },
     "required": ["name"],
@@ -523,7 +519,7 @@ def _not_a_limit(item: dict) -> bool:
                 "detail": {
                     "type": "string",
                     "description": "The user's words for that part, e.g. 'at least 500 m from', "
-                                   "'open until midnight', 'the nearest'.",
+                                   "'at least 500 m from', 'the nearest'.",
                 },
             },
             "required": ["category", "detail"],

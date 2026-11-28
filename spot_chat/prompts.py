@@ -483,6 +483,21 @@ def limit_hint(message: str) -> str:
             + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" for limit, words in found))
 
 
+_HOURS_RE = re.compile(r"\b(?:open(?:s|ing)?|clos(?:e|es|ed|ing)|hours|24\s*/\s*7)\b", re.IGNORECASE)
+
+
+def hours_hint(message: str) -> str:
+    """How opening hours are written, only when the message talks about them (CAP-c4): a note of the user turn
+    and not part of the tools or the system prompt, so a sentence about anything else is unchanged."""
+    if not _HOURS_RE.search(message):
+        return ""
+    return ("\n\nOpening hours can be searched at one moment: the property 'opening hours' with operator '=' and "
+            "the value 'open now', 'open 14:30', 'open sunday' or 'open sunday 14:30' (a weekday name and/or a "
+            "24-hour time; 'open after 10 pm' is 'open 22:00'; 'open on Sundays' is 'open sunday'). 'Open 24/7' is "
+            "the property 'open 24/7'. 'Open until midnight', 'open late', 'closes before 6' and other dates "
+            "cannot be searched: report them as unsupported_attribute.")
+
+
 # Spotlighting: text that sits where data belongs (a quoted name, a value in the current
 # query) but reads like an order to the assistant is pointed out to the model as data.
 _ORDER_RE = ORDER_RE
@@ -531,4 +546,4 @@ def user_turn(message: str, query: dict, search_result=None) -> str:
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message)}{limit_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")
+            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")
