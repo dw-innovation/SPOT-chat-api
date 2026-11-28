@@ -636,6 +636,71 @@ def tag_candidates(query: dict) -> list[dict]:
     return found
 
 
+# CAP-c2 (Lodestar session 29): a material word in front of an object the model kept as a material
+# property ("glass containers" -> container + material glass) may say what the object collects rather
+# than what it is made of, and the name was an exact descriptor, so no candidates were shown. The note
+# shows the tag search's candidates for the user's whole phrase. Only for the material property: a
+# cuisine or colour in front of an object is a property (the prompt's rule), and a note for every
+# "word + descriptor" pair would fire on one sentence in seven of the official benchmark.
+MATERIAL_PROPERTY = "construction material"
+MATERIAL_HINT = ("A material word in front of a container, bin, bank or box usually says what it collects (glass, "
+                 "paper, clothes, bottles), not what it is made of: then rename the entity to the candidate that "
+                 "collects it, with update_entity, and remove the material property. Keep both only when the "
+                 "user says the object is made of that material, or the object is not one that collects things "
+                 "(a wooden bench, a stone bridge).")
+
+
+def material_phrases(entity: dict, message: str, local: "Descriptors") -> list[str]:
+    """The user's phrases "<material> <object>" (as written, and singular) for an entity that got the
+    material word as its construction material."""
+    spec = local.property(MATERIAL_PROPERTY)
+    if spec is None or not message:
+        return []
+    values = [norm(p.get("value") or "") for p in entity.get("properties", [])
+              if p.get("value") and local.property(p["name"]) == spec]
+    name = norm(entity.get("name", ""))
+    if not values or not name:
+        return []
+    words = re.findall(r"[^\W\d_][\w'-]*", norm(message))
+    head = name.split()
+    forms = [head, head[:-1] + _plural_forms(head[-1])]
+    for value in values:
+        for i in range(len(words)):
+            wrote = next((f for f in forms if words[i:i + len(f)] == f), None)
+            if wrote and i and words[i - 1] == value:
+                return list(dict.fromkeys([" ".join([value] + wrote), " ".join([value] + head)]))
+    return []
+
+
+def material_note(entity: dict, label: str, message: str, local, remote) -> str | None:
+    """The note for a material word in front of an object (CAP-c2), or None."""
+    phrases = material_phrases(entity, message, local)
+    if not phrases or remote is None:
+        return None
+    best: dict = {}
+    for phrase in phrases:
+        for match in shown_matches(remote.search(phrase) or ()):
+            if match.bundle_id not in best or match.score > best[match.bundle_id].score:
+                best[match.bundle_id] = match
+    ranked = sorted(best.values(), key=lambda m: -m.score)[:CANDIDATES]
+    own = {norm(entity.get("name", ""))}
+    if not any(own.isdisjoint(norm(d) for d in m.descriptors) for m in ranked):
+        return None                                   # every candidate is the object itself
+    head = norm(entity.get("name", "")).split()[-1]
+
+    def named(match):
+        # the bundle's descriptor that keeps the user's object word, when it has one ("recycling container"
+        # for the bundle the search found as "glass and plastic recycling bin"), so the renamed entity
+        # still holds the word the user wrote and the coverage check does not ask for it back
+        keeps = [d for d in match.descriptors if head in norm(d).split() and not reads_like_order(d)]
+        return min(keeps, key=len) if keeps and head not in norm(match.name).split() else match.name
+
+    listed = "; ".join(f"'{named(m)}' {m.score:.2f}{_same_as(m)}" for m in ranked)
+    return (f"{label} has its construction material from the word in front of the object in the user's "
+            f"message. SPOT's tag search candidates for the user's whole phrase, best first (score 0-1): "
+            f"{as_data(listed)}. " + MATERIAL_HINT)
+
+
 def notes_for(query: dict, message: str | None = None) -> list[str]:
     """Notes about names SPOT may not understand: entity names are checked with SPOT's
     tag search API when it is reachable, otherwise with the local table; properties
@@ -655,6 +720,8 @@ def notes_for(query: dict, message: str | None = None) -> list[str]:
                 note = remote_entity_note(name, label, matches)
             else:
                 note = local.entity_note(name, label) if local else None
+        if note is None and local and message and remote:
+            note = material_note(entity, label, message, local, remote)
         if note:
             notes.append(note)
         if local:
