@@ -617,7 +617,10 @@ python release_gate.py before.xlsx after.xlsx
 ```
 
 **A guard model** (`SPOT_GUARD_MODEL`) can be scored on the same cases without the chat model:
-`python guard_eval.py --model GPT-5-mini --repeat 3`.
+`python guard_eval.py --model GPT-5-mini --repeat 3`. To measure it as it would run, blocking
+in the API, play the sets through the API in this process (its `SPOT_GUARD_*` settings apply):
+`SPOT_GUARD_MODEL=GPT-5-mini SPOT_GUARD_MODE=block python run_testsets.py --through-api --repeat 3 --no-cache`.
+The gate prints both rates per category with 95 % intervals after its verdict.
 
 **In production**, `docker logs <container> 2>&1 | python log_summary.py` counts the outcomes per
 week and flags a refusal category whose share has doubled.
