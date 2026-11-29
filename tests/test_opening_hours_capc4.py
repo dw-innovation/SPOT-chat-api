@@ -74,3 +74,14 @@ def test_the_hours_note_is_in_the_user_turn_only_when_the_message_talks_about_ho
 def test_the_property_tool_note_is_as_before():
     from spot_chat.tools import PROPERTY_SCHEMA
     assert "opening" not in PROPERTY_SCHEMA["properties"]["value"]["description"].lower()
+
+
+def test_close_to_is_a_distance_and_brings_no_hours_note():
+    """M9 review: plain 'close' fired the note on the spatial 'close to' (18 of the 282 official sentences)."""
+    from spot_chat.prompts import hours_hint
+    for message in ("pharmacies close to a supermarket in Bonn", "cafes in close distance to a park",
+                    "a school close by a river"):
+        assert hours_hint(message) == "", message
+    for message in ("shops that close at 8 pm", "bakeries that close before 6", "closed on Sunday",
+                    "a pharmacy that closes late", "opening hours of museums"):
+        assert hours_hint(message), message

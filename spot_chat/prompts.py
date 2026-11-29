@@ -493,7 +493,10 @@ def limit_hint(message: str) -> str:
     return text
 
 
-_HOURS_RE = re.compile(r"\b(?:open(?:s|ing)?|clos(?:e|es|ed|ing)|hours|24\s*/\s*7)\b", re.IGNORECASE)
+# "close" alone is the spatial "close to" (18 of the 282 official sentences): only "close at / before / on / after"
+# and the other forms of the verb talk about hours.
+_HOURS_RE = re.compile(r"\b(?:open(?:s|ing)?|clos(?:es|ed|ing)|close\s+(?:at|before|on|after)\b|hours|24\s*/\s*7)\b",
+                       re.IGNORECASE)
 
 
 def hours_hint(message: str) -> str:
