@@ -5,14 +5,15 @@ checkouts of `kid2-spot-frontend`, `kid2-spot-osm-query-api` and `SPOT-osm2pgsql
 pushed to GitHub and nothing on these branches has touched any server. The frontend's `lodestar` branch is
 built on `feat/spot-chat-api`, not on `main`, because that is where the chat feature lived; it has since taken in
 all of `main` (your commits of 27 Nov included), so it is 0 commits behind both. Each line below: what was
-wrong, the commits, and the test that fails before the fix and passes after it. The tests run with
+wrong, the commits, and the test that fails before the fix and passes after it (where a line says
+there is none, there is none). The tests run with
 `pnpm test` (frontend), `pytest` against a local PostGIS (query API) and `pytest` (import).
 
 ## 1. Frontend (`kid2-spot-frontend`)
 
 - **Dropped search objects and duplicate names** — a search that drops part of a request says which part and
   why; a second "bakery" is numbered so the search engine can tell them apart; an empty search no longer
-  runs — f03162e, ad1de5f, f9306a5, 8c6b999 — test: see commit.
+  runs — ad1de5f, f9306a5, 8c6b999 — no unit test of their own (these three are the exceptions on this page).
 - **Editor correctness** — the editor edits the rule or group you clicked, not whatever sits at that list
   position; AND/OR swaps in place; a download no longer disturbs the live map; distances read every unit the
   query API accepts; error dialogs show the real reason instead of raw text; map listeners are removed properly
@@ -137,7 +138,7 @@ does, and the two share `sql/speed.sql` byte for byte.
   (QA1, QA2, QA3, QA9) and the dependency/pool-start fixes (INF11, QA19). We merged your commits in, kept our
   version where the two overlapped (it already covered everything yours did, plus more), and did not keep any
   test of yours (none came with your commits).
-- In the frontend: shrinking the layer icons (800 px down to about 96 px, roughly 2.7 MB less per icon),
+- In the frontend: shrinking the layer icons (800 px down to about 96 px, roughly 2.7 MB less for the three icons together),
   switching to a plain `<img>` instead of `next/image`, and dropping the direct `sharp` dependency. This was
   new, not a duplicate, and we merged it in as is.
 
