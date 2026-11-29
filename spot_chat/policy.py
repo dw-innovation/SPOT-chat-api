@@ -522,6 +522,7 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
         "to search at once. Choose a smaller area, for example a city or a region.",
         pattern=_scan(r"\b(?:in|across|throughout|around) (?:the )?(?:whole |entire |all of )?"
                       r"(?:world|globe|europe|asia|africa|north america|south america|australia|antarctica)\b"
+                      r"(?!\s+(?:street|st|road|rd|avenue|ave|lane|square|way|place|drive|boulevard|park|plaza)\b)"
                       r"|\b(?:worldwide|globally|all over the (?:world|country|continent))\b"
                       r"|\bthe (?:whole|entire) (?:world|country|continent|planet)\b"),
         code_only=True),

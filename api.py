@@ -126,7 +126,13 @@ async def http_error(request: Request, exc: StarletteHTTPException) -> JSONRespo
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """422: `detail` stays FastAPI's list of fields, `message` says the same in one line."""
+    """422: `detail` stays FastAPI's list of fields, `message` says the same in one line. On the routes behind the
+    key an unauthorised caller gets the 401 first (a wrong body must not tell a stranger anything)."""
+    if request.url.path in ("/chat", "/validate"):
+        try:
+            check_key(request.headers.get("x-api-key"), request.headers.get("authorization"))
+        except HTTPException as denied:
+            return error_response(denied.status_code, str(denied.detail), headers=denied.headers)
     errors = exc.errors()
     message = "; ".join(
         f"{'.'.join(str(part) for part in error['loc'][1:]) or 'body'}: {error['msg']}" for error in errors)
