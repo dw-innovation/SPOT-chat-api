@@ -128,3 +128,57 @@ cases:
       area: {type: area, value: Münster}
       entities: [{id: 0, name: park, type: nwr}, {id: 1, name: river, type: nwr}]
       relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+
+# --- The user's test of the demo, 30 Nov 2026 (invented sentences of the same kinds) -------------------------------
+- id: df1-coordinates-only
+  group: location_only
+  message: show me where 51.2277, 6.7735 is
+  expect: {query: empty, max_tool_calls: 0, query_lacks: ["place", "cuisine"]}
+- id: df1-coordinates-bare
+  group: location_only
+  message: "50.7374, 7.0982"
+  expect: {query: empty, max_tool_calls: 0}
+- id: df1-address-only
+  group: location_only
+  message: show me where Poppelsdorfer Allee 49, Bonn is
+  expect: {query: empty, max_tool_calls: 0}
+- id: df1-coordinates-with-objects
+  group: location_only
+  message: bakeries within 400 m of 50.7374, 7.0982
+  expect:
+    query:
+      area: {type: circle, value: "50.7374, 7.0982", radius: 400 m}
+      entities: [{id: 0, name: bakery, type: nwr}]
+- id: df3-along-river-in-city
+  group: along_line
+  message: pubs and ice cream parlours along the Mosel in Koblenz
+  expect:
+    avoids: [decline]
+    query_lacks: ["type: contains"]
+    query:
+      area: {type: area, value: Koblenz}
+      entities:
+        - {id: 0, name: pub, type: nwr}
+        - {id: 1, name: ice cream parlour, type: nwr}
+        - {id: 2, name: river, type: nwr, properties: [{name: name, operator: "~", value: Mosel}]}
+      relations:
+        - {source: 0, target: 2, type: distance, value: 200 m}
+        - {source: 1, target: 2, type: distance, value: 200 m}
+- id: df3-by-the-river
+  group: along_line
+  message: a beer garden by the river in Bamberg
+  expect:
+    query_lacks: ["type: contains"]
+    query:
+      area: {type: area, value: Bamberg}
+      entities: [{id: 0, name: beer garden, type: nwr}, {id: 1, name: river, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+- id: df3-bank-of-canal
+  group: along_line
+  message: benches on the bank of the canal in Münster
+  expect:
+    query_lacks: ["type: contains"]
+    query:
+      area: {type: area, value: Münster}
+      entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: canal, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 200 m}]
