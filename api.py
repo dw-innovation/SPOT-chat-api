@@ -40,7 +40,7 @@ from spot_chat.guard import classify
 from spot_chat.results import SearchResult
 from spot_chat.policy import (REFUSAL_CATEGORIES, for_country, guess_language, lock_in, refusal_for,
                               self_harm_words)
-from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
+from spot_chat.query import QueryError, build_query, empty_query, from_yaml, normalize_area, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
 
 settings = load_settings()
@@ -382,8 +382,12 @@ def read_query(query: dict | None, query_yaml: str | None) -> dict:
     try:
         if query_yaml:
             return from_yaml(query_yaml)
-        if query:
+        if query and query.get("entities"):
             return build_query(query.get("area"), query.get("entities") or [], query.get("relations") or [])
+        if query and query.get("area"):
+            # DF2: a chat whose last turn built nothing (a question back, a place shown on the map) sends its empty
+            # query back; it was refused as invalid (400), so the next message, a new search, never arrived.
+            return {**empty_query(), "area": normalize_area(query["area"])}
     except QueryError as exc:
         raise HTTPException(status_code=400, detail=f"The query is not valid: {exc}") from None
     return empty_query()

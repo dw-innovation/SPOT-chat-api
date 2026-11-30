@@ -15,7 +15,7 @@ from typing import Iterator
 import openai
 
 from .config import Settings
-from .coverage import missing_parts, too_many_objects
+from .coverage import lost_objects, missing_parts, too_many_objects
 from .focus import focus_place, focus_reply
 from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
                      merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes, wording_limits)
@@ -212,6 +212,16 @@ EMPTY_NUDGE = (
     "decline if the message falls under \"Requests you decline\", or reply in text.")
 
 
+# DF2: after a search that found nothing, a new request ("bars and cafes along the Rhine in Cologne") was answered
+# with reasons for the empty result and no tool call, so the old search stayed on the screen. A message that names
+# objects the query lacks, answered without a tool, goes back to the model once.
+NEW_SEARCH_NUDGE = (
+    "(Automatic check, not written by the user.) You called no tool, but the message names {objects}, which the "
+    "current query does not have. If the message describes a new search, call new_query with the complete query "
+    "(it replaces the old one); if it changes the current search, use the edit tools. Only if it is just a "
+    "question, call no tool and repeat your answer.")
+
+
 COVERAGE_NUDGE = (
     "(Automatic check, not written by the user.) Compare the query with the user's message once "
     "more. These parts may have been lost or added:\n{notes}\nFix each one that is right with the "
@@ -278,6 +288,15 @@ def _fallback_reply(results: list[ToolResult], query: dict | None = None) -> str
 _OR_RE = re.compile(r"\b[\w-]+(?: [\w-]+)? or [\w-]+\b|\binstead of\b|\bor\b", re.IGNORECASE)
 
 
+_LOST_WORD_RE = re.compile(r"the user wrote '([^']+)'")
+
+
+def _lost_object_words(message: str, query: dict) -> str:
+    """The objects the message names that the query does not have, as "'bars', 'cafés'"; "" if none."""
+    words = [m.group(1) for note in lost_objects(message, query) for m in [_LOST_WORD_RE.match(note)] if m]
+    return ", ".join(f"'{w}'" for w in dict.fromkeys(words))
+
+
 def _edits_alternatives(message: str, query: dict) -> bool:
     """A follow-up with an 'or' on a query that has entities: update_entity may then set the alternatives (the
     schema carries the field only then, as for the finer terms)."""
@@ -338,6 +357,7 @@ def run_turn(
     checked = False            # the new search was compared with the message once
     purpose_checked = False    # a stated purpose was put to the model once more
     empty_asked = False        # an empty answer was asked for once more
+    new_search_checked = False # a new request answered without a tool was put to the model once more
 
     started = time.monotonic()
 
@@ -402,6 +422,14 @@ def run_turn(
                 refusal = refusal_for("self_harm", rule="code")
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
+            if not new_search_checked and not results and round_no + 1 < settings.max_tool_rounds \
+                    and start_query.get("entities") and not plain_refusal:
+                new_search_checked = True
+                lost = _lost_object_words(user_message, start_query)
+                if lost:
+                    messages += [{"role": "assistant", "content": text},
+                                 {"role": "user", "content": NEW_SEARCH_NUDGE.format(objects=lost)}]
+                    continue
             # Also without a change in this turn: a search built earlier stays on the screen, and
             # an empty or evasive answer is no decline either.
             if not purpose_checked and round_no + 1 < settings.max_tool_rounds:

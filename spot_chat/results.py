@@ -60,10 +60,11 @@ def result_hint(result: SearchResult | None) -> str:
             "or addresses, and do not change the query unless the user asks for a change: ")
     area = f" The area measures {result.areaKm2:,.0f} km2." if result.areaKm2 else ""
     if result.status == "empty":
-        return (head + "the search found nothing." + area + " Say so, name the most likely reasons from the "
-                "current query (an area that is small, an object or property that is rare, a condition or a "
-                "distance that is strict, a name spelled differently) and offer one or two changes the user "
-                "can say; do not claim to know the reason for sure.")
+        return (head + "the search found nothing." + area + " If the user asks why or what to do, say so, name the "
+                "most likely reasons from the current query (an area that is small, an object or property that is "
+                "rare, a condition or a distance that is strict, a name spelled differently) and offer one or two "
+                "changes the user can say; do not claim to know the reason for sure. If the message describes a new "
+                "search or a change instead, build it with the tools as usual (a new search replaces this one).")
     if result.status == "refused":
         counts = ""
         if result.counts:
