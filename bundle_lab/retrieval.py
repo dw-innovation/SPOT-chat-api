@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import random
 import urllib.request
 from collections import defaultdict
@@ -52,7 +53,7 @@ from .sheet import bundles, read_sheet, tags_to_imr
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "data" / "work" / "bundles"
 TESTSET = WORK / "retrieval" / "testset.jsonl"
-GOLD_FILE = Path.home() / "PycharmProjects/kid2-spot-datageneration/benchmarking/data/descriptor_updates_13052026.xlsx"
+GOLD_FILE = Path(os.environ.get("SPOT_DESCRIPTOR_GOLD", ROOT.parent / "kid2-spot-datageneration/benchmarking/data/descriptor_updates_13052026.xlsx"))
 GOLD_SHEET = "descriptor_updates_13052026"
 BASE_SHEET = WORK / "base.xlsx"
 SIZE, K, NUM_CANDIDATES = 10, 10, 100      # as in the tag search's search_ops.py

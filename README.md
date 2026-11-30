@@ -502,13 +502,13 @@ python -m bundle_lab.index down                   # stop the lab's containers
 
 To run the chat or the benchmark against a local index, set
 `SPOT_TAG_SEARCH_URL=http://127.0.0.1:5081/search_osm_tag_v2` and `SPOT_BUNDLES_PATH` to the same
-sheet. The plan and the figures are in `docs/tag-bundles-and-images-plan.md`.
+sheet.
 
 ---
 
 ## 🧭 Lodestar branches
 
-The Lodestar work (`docs/lodestar-plan.md`) lives on a branch `lodestar` in every SPOT repository:
+The Lodestar work lives on a branch `lodestar` in every SPOT repository:
 this checkout, and one worktree per other repository under `../lodestar/<repo>` (override the
 folder with `LODESTAR_ROOT`). One line per repository with its branch, last commit, modified
 tracked files and commits ahead of / behind `origin/main` (as of the last `git fetch`):

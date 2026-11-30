@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import time
 import urllib.parse
@@ -47,7 +48,7 @@ WORLD_CACHE = WORK / "world"
 OUT = WORK / "session3"
 BASE_SHEET = WORK / "bundles" / "base.xlsx"
 WORLD_XLSX = WORK / "bundles" / "world.xlsx"
-ENHANCER = Path.home() / "PycharmProjects" / "SPOT_bundle_enhancer" / "second_ever_report"
+ENHANCER = Path(os.environ.get("SPOT_ENHANCER_REPORT", ROOT.parent / "SPOT_bundle_enhancer" / "second_ever_report"))
 
 USER_AGENT = "spot-bundle-research/0.1"
 TAGINFO = "https://taginfo.openstreetmap.org/api/4"

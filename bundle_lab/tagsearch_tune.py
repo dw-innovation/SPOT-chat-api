@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import urllib.parse
 import urllib.request
@@ -52,7 +53,7 @@ from .sheet import bundles, read_sheet, tags_to_imr
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "data" / "work" / "bundles"
 SESSION = ROOT / "data" / "work" / "session26"
-TAG_LIST = Path.home() / "PycharmProjects/lodestar/kid2-spot-osm-tag-search-api/datasets/SPOT_OSM-tag-bundles.csv"
+TAG_LIST = Path(os.environ.get("SPOT_TAG_LIST_CSV", Path(os.environ.get("LODESTAR_ROOT", ROOT.parent / "lodestar")) / "kid2-spot-osm-tag-search-api/datasets/SPOT_OSM-tag-bundles.csv"))
 NEGATIVES = WORK / "retrieval" / "negatives.jsonl"
 TESTSET_ML = WORK / "retrieval" / "testset_ml.jsonl"
 DECIDING = ("gold", "gold_hand", "user", "wiki", "gap", "prop")

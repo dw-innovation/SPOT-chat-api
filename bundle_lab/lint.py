@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
 import uuid
 from collections import Counter, defaultdict
@@ -59,7 +60,7 @@ LINT_XLSX = BUNDLES / "lint.xlsx"
 CANDIDATES = BUNDLES / "candidates"
 RETRIEVAL = BUNDLES / "retrieval"
 FIXES = Path(__file__).with_name("lint_fixes.json")
-ENHANCER = Path.home() / "PycharmProjects" / "SPOT_bundle_enhancer" / "second_ever_report"
+ENHANCER = Path(os.environ.get("SPOT_ENHANCER_REPORT", ROOT.parent / "SPOT_bundle_enhancer" / "second_ever_report"))
 SOURCE = "lint"
 GROUPS = ["cleanup", "descriptors", "tag_syntax", "deprecated", "unused", "geometry", "split", "source_file"]
 TYPOGRAPHY = {"‑": "-", "‐": "-", "–": "-", "’": "'", "‘": "'", "“": '"', "”": '"'}

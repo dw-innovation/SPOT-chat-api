@@ -38,7 +38,7 @@ from .sheet import Bundle, bundles, read_sheet
 from .world import BASE_SHEET, PROPERTY_KEYS, WORK, bundle_filters
 
 SCRIPT_LIST = WORK / "src" / "SPOT-osm2pgsql-docker" / "data" / "allowed_tags.txt"
-LOCAL_2024_LIST = Path.home() / "PycharmProjects" / "testing_stuff" / "data" / "allowed_tags.txt"
+LOCAL_2024_LIST = Path(os.environ.get("SPOT_LOCAL_2024_LIST", Path(__file__).resolve().parents[2] / "testing_stuff" / "data" / "allowed_tags.txt"))
 PROPOSED_LIST = Path(__file__).resolve().parents[1] / "docs" / "results" / "prompt_logs" / "review" / "keep_keys.txt"
 IMPORT_XLSX = WORK / "bundles" / "import_keys.xlsx"
 PROBE_LOG = WORK / "bundles" / "import_probe.jsonl"

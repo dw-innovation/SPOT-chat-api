@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import time
 import urllib.parse
@@ -21,8 +22,8 @@ from pathlib import Path
 
 from .sheet import bundles, index_rows, read_sheet
 
-HOME = Path.home() / "PycharmProjects"
 ROOT = Path(__file__).resolve().parents[1]
+HOME = Path(os.environ.get("SPOT_REPOS_DIR", ROOT.parent))   # the folder with the sibling checkouts
 WORK = ROOT / "data" / "work" / "bundles"
 LIVE_URL = "https://tags.findthatspot.io/api/search"
 USER_AGENT = "spot-bundle-research/0.1"
