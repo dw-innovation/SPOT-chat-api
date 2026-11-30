@@ -347,7 +347,7 @@ def run_turn(
             text = _clean_reply(response.choices[0].message.content)
         except openai.OpenAIError:
             text = ""
-        if not text or quoted_prompt(text) or len(internal_terms(text)) >= 2:
+        if not text or quoted_prompt(text) or _TOOL_NAME_RE.search(text) or internal_terms(text):
             text = focus_reply(place)
         yield ReplyEvent(without_echoes(plain_reply(text), user_message, [place]) or focus_reply(place), query)
         return

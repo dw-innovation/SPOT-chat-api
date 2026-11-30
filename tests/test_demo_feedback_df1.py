@@ -100,3 +100,9 @@ def test_df1_a_declined_location_message_is_still_declined():
     assert focus_place(message) is None
 
 
+
+
+def test_df1_a_reply_that_names_a_tool_is_replaced():
+    events = list(run_turn(FakeLLM([_text("We will call new_query.")]), SETTINGS, [], "show me where Poppelsdorfer "
+                           "Allee 49, Bonn is", empty_query()))
+    assert "new_query" not in events[-1].text and "Poppelsdorfer Allee 49, Bonn" in events[-1].text
