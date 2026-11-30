@@ -234,7 +234,8 @@ def line_contains(message: str, query: dict) -> list[str]:
             notes.append(f"entity {relation['source']} is 'along' entity {relation['target']} "
                          f"({names[relation['target']]}) at {relation.get('value')}: a river or road is measured from "
                          "its middle line, so that distance often finds nothing. Without a distance from the user, use "
-                         "200 m and no spatial_term, and say so in the reply.")
+                         "200 m and no spatial_term. The user did not see this check: in the reply, only say that the "
+                         "objects are searched within 200 m of the line.")
         if relation.get("type") == "contains" and _LINE_NAME_RE.match(names.get(relation["source"], "").strip()):
             notes.append(f"entity {relation['source']} ({names[relation['source']]}) contains entity "
                          f"{relation['target']}: a river, road or coast contains nothing. Replace it with a distance "
