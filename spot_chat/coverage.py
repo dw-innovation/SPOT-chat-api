@@ -180,9 +180,46 @@ def lost_objects(message: str, query: dict, limitations=()) -> list[str]:
         stems = _stems(name) | _stems(wrote)
         if not stems or stems & query_stems or _plain(name) in in_query or _reported(limitations, wrote):
             continue
+        if _beside_line(wrote).search(message):
+            notes.append(f"the user wrote '{wrote}' ('{name}', an object SPOT knows), which is not in the query. The "
+                         "objects lie along, by or next to it: add it as an entity and relate each object to it with "
+                         "a distance relation (the user's distance, else 200 m for 'along' or 'by', the table's for "
+                         "'next to'), not contains.")
+            continue
         notes.append(f"the user wrote '{wrote}' ('{name}', an object SPOT knows), which is not in the query. "
                      "If the user asked for it, add it as an entity with its relation (contains for an "
                      "object that another one has or contains), or as the object type next to a brand.")
+    return notes
+
+
+# DF3: a line the objects lie along ("bars along the Rhine river", "cafes by the river", "on the bank of the canal").
+_LINE_NAME_RE = re.compile(r"^(?:river|stream|canal|creek|brook|coast|coastline|shore|seafront|waterfront|beach|road|"
+                           r"street|avenue|motorway|highway|autobahn|railway|railway line|tram line|promenade|"
+                           r"embankment|riverbank|lake|sea)$", re.IGNORECASE)
+
+
+def _beside_line(wrote: str) -> re.Pattern:
+    return re.compile(r"\b(?:along(?:side)?|by|beside|next to|on the (?:banks?|shores?|edge) of)\s+(?:the\s+|a\s+|an\s+)?"
+                      r"(?:[\w'-]+\s+){0,2}" + re.escape(wrote) + r"\b", re.IGNORECASE)
+
+
+def line_contains(message: str, query: dict) -> list[str]:
+    """A river, road or coast that "contains" the objects: such a line contains nothing; the user meant a distance."""
+    names = {e["id"]: str(e["name"]) for e in query["entities"]}
+    notes = []
+    for relation in query["relations"]:
+        if relation.get("type") == "distance" and str(relation.get("spatial_term", "")).lower() == "along" \
+                and _LINE_NAME_RE.match(names.get(relation["target"], "").strip()) \
+                and not distances_in(message):
+            notes.append(f"entity {relation['source']} is 'along' entity {relation['target']} "
+                         f"({names[relation['target']]}) at {relation.get('value')}: a river or road is measured from "
+                         "its middle line, so that distance often finds nothing. Without a distance from the user, use "
+                         "200 m and no spatial_term, and say so in the reply.")
+        if relation.get("type") == "contains" and _LINE_NAME_RE.match(names.get(relation["source"], "").strip()):
+            notes.append(f"entity {relation['source']} ({names[relation['source']]}) contains entity "
+                         f"{relation['target']}: a river, road or coast contains nothing. Replace it with a distance "
+                         "relation from the object to the line (the user's distance, else 200 m for 'along' or 'by'), "
+                         "and keep the line.")
     return notes
 
 
@@ -287,5 +324,5 @@ def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
         return []
     return [*lost_lengths(message, query, limitations), *lost_counts(message, query, limitations),
             *lost_objects(message, query, limitations), *invented_parts(message, query),
-            *wrong_contains(message, query), *unrelated_to_cluster(message, query),
+            *wrong_contains(message, query), *line_contains(message, query), *unrelated_to_cluster(message, query),
             *corner_distance(message, query)]

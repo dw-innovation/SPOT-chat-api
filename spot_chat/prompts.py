@@ -516,6 +516,15 @@ _MEET_RE = re.compile(r"\b(?:cross(?:e[sd]|ing)?\s+(?:the|a|an)\b|crosse[sd]\b|i
                       r"|(?:over|under|through|across) (?:a|an|the) (?!street\b))", re.IGNORECASE)
 _BETWEEN_RE = re.compile(r"\bbetween\s+(?!\d)", re.IGNORECASE)
 _ALONG_RE = re.compile(r"\balong\s+(?:a|an|the)?\s*\w", re.IGNORECASE)
+# DF3: a river, road or coast the objects lie along, by or on the bank of ("bars along the Rhine in Cologne",
+# "cafes by the river in Bonn", "on the banks of the Elbe"): the words for a line, and the words before it.
+LINE_WORDS = (r"rivers?|streams?|canals?|creeks?|brooks?|coasts?|coastlines?|shores?|seafront|waterfront|"
+              r"lakeshore|beach(?:es)?|roads?|streets?|avenues?|motorways?|highways?|autobahn|railways?|"
+              r"railway lines?|tram lines?|promenades?|embankments?|riverbanks?|banks?")
+_BY_LINE_RE = re.compile(r"\b(?:along(?:side)?|by|on the (?:banks?|shores?|edge) of|at the (?:banks?|shores?) of)\s+"
+                         r"(?:the\s+|a\s+|an\s+)?(?:[\w'-]+\s+){0,2}(?:" + LINE_WORDS + r")\b"
+                         r"|\bon the (?:banks?|shores?) of\b", re.IGNORECASE)
+_PLACE_TOO_RE = re.compile(r"\b(?:in|around|near)\s+(?:the\s+(?:city|town|centre|center)\s+of\s+)?[A-ZÀ-Þa-z]", re.IGNORECASE)
 _OR_RE = re.compile(r"\b(?:or|either)\b", re.IGNORECASE)
 
 
@@ -533,11 +542,20 @@ def shape_hint(message: str) -> str:
         rules.append("'X between A and B' (objects, not numbers): X is within a distance of A and within a distance "
                      "of B, two distance relations from X, with the distance the user gives, else 250 m; say in the "
                      "reply that this is what 'between' means in SPOT.")
-    if _ALONG_RE.search(message):
+    if _ALONG_RE.search(message) or _BY_LINE_RE.search(message):
         rules.append("'along' a named road, river or railway line that is the only place named ('cafes along the "
                      "Rhine', 'along the A3 within 300 m') is the area type 'along' (value = the line as written, "
                      "radius = the user's distance, else 200 m), not a river entity with a distance. Between two "
                      "objects ('benches along a path') it is the spatial term 'along'.")
+        if _BY_LINE_RE.search(message) and _PLACE_TOO_RE.search(_BY_LINE_RE.sub(" ", message)):
+            rules.append("'along', 'by' or 'on the bank of' a river, road, street, coast or railway when the message "
+                         "also names the place to search in ('bars along the Rhine in Cologne', 'cafes by the river "
+                         "in Bonn'): the area is that place; the river or road is an entity of its own (its name as "
+                         "a name property, if the user gives one), and each object wanted gets a distance relation "
+                         "to it (source = the object, target = the line) with the user's distance, else 200 m and no "
+                         "spatial_term; say in the reply that you used 200 m. 'Next to' or 'beside' it is the spatial "
+                         "term. Never a contains relation (a river or road contains nothing), and never leave the "
+                         "line out.")
     if _OR_RE.search(message):
         rules.append("'A or B' for kinds of objects ('a cafe or a bar', 'cafes or bars near a park', 'either a "
                      "school or a kindergarten') is ONE entity: name = the first kind, alternatives = the other "
