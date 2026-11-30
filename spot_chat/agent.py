@@ -16,6 +16,7 @@ import openai
 
 from .config import Settings
 from .coverage import missing_parts, too_many_objects
+from .focus import focus_place, focus_reply
 from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
                      merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes, wording_limits)
 from .prompts import get_system_prompt, internal_terms, quoted_prompt, terms_wanted, user_turn
@@ -314,6 +315,23 @@ def run_turn(
 
     start_query = query
     messages = build_messages(conversation, user_message, query, settings.history_turns, search_result)
+    # DF1: a message that is only a location ("50.93, 6.95", "show me where Hauptstr. 5, Bonn is") moves the map
+    # (the frontend does it from the response's `focus`) and builds nothing: the model gets no tools for it, so it
+    # cannot invent an object ("place") to search for there. The decline checks above have run already.
+    place = focus_place(user_message)
+    if place:
+        try:
+            response = client.chat.completions.create(
+                model=model or settings.model, messages=messages,
+                **({"timeout": min(settings.timeout, settings.turn_timeout)} if settings.turn_timeout else {}),
+                **settings.completion_kwargs())
+            text = _clean_reply(response.choices[0].message.content)
+        except openai.OpenAIError:
+            text = ""
+        if not text or quoted_prompt(text) or len(internal_terms(text)) >= 2:
+            text = focus_reply(place)
+        yield ReplyEvent(without_echoes(plain_reply(text), user_message, [place]) or focus_reply(place), query)
+        return
     results: list[ToolResult] = []
     limitations: list[dict] = []
     plain_refusal = None       # a refusal in plain text that the model was asked to classify

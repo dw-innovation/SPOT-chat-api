@@ -724,6 +724,9 @@ def execute_tool(query: dict, name: str, raw_arguments, message: str | None = No
     unknown = unknown_properties(query, working)
     if unknown:
         return query, ToolResult(name, arguments, False, unknown)
+    vague = vague_entities(query, working)
+    if vague:
+        return query, ToolResult(name, arguments, False, vague)
     if not isinstance(outcome, Outcome):
         outcome = Outcome(outcome)
     if message:
@@ -743,6 +746,27 @@ def vehicle_colours(query: dict) -> str | None:
         if _VEHICLE_RE.match(str(entity.get("name", "")).strip()) and any(
                 str(p.get("name", "")).lower() in ("colour", "color") for p in entity.get("properties", [])):
             return str(entity["name"])
+    return None
+
+
+# Words that name no object (DF1): an entity called so was looked up in the tag search, which answered "place"
+# with its nearest bundle ("indian place": any amenity with cuisine=indian) and searched that.
+_VAGUE_NAMES = frozenset({"place", "places", "spot", "spots", "location", "locations", "site", "sites", "point",
+                          "points", "somewhere", "something", "anything", "thing", "things", "coordinate",
+                          "coordinates", "address", "position", "area"})
+
+
+def vague_entities(before: dict, after: dict) -> str | None:
+    """Why a call is refused: it adds an entity whose name is a vague word ("place", "spot", "location"). Entities that
+    were already there are left alone."""
+    old = {(e["id"], str(e.get("name", "")).lower()) for e in before.get("entities", [])}
+    for entity in after.get("entities", []):
+        name = str(entity.get("name", "")).strip().lower()
+        if name in _VAGUE_NAMES and (entity["id"], name) not in old:
+            return (f"'{entity['name']}' (entity {entity['id']}) names no object, so SPOT cannot search for it. Use the "
+                    "kind of object the user asked for. If the user only gave a location (coordinates, an address, a "
+                    "place) with nothing to find there, build no query: the map shows the location by itself; ask "
+                    "what to look for there.")
     return None
 
 
