@@ -531,7 +531,8 @@ benchmark from `kid2-spot-datageneration`, both with their history). One command
 ```
 
 The workflow `.github/workflows/bench.yml` runs `./bench offline --repo Spot-Chatbot` (the chat's
-fixes and the chat API's checks) once `kid2-spot-benchmark` is on GitHub; until then it only says
+fixes and the chat API's checks) from the benchmark repository `dw-innovation/SPOT-benchmark` (checked
+out next to this one as `kid2-spot-benchmark`) once it is on GitHub; until then it only says
 that it waits.
 
 The local stack (PostGIS with Köln and North Macedonia, `osm_full` by default: the whole OSM data with
