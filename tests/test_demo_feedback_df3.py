@@ -99,3 +99,30 @@ def test_df3_the_tools_run_through():
                            SETTINGS, [], DEMO_2, empty_query()))
     assert any(isinstance(e, ToolEvent) and e.result.ok for e in events)
     assert events[-1].query["relations"][0]["value"] == "200 m"
+
+
+def test_df3_the_bank_of_a_line_is_no_object_to_find():
+    message = "benches on the bank of the canal in Münster"
+    query = {"area": {"type": "area", "value": "Münster"},
+             "entities": [{"id": 0, "name": "bench", "type": "nwr"}, {"id": 1, "name": "canal", "type": "nwr"}],
+             "relations": [{"source": 0, "target": 1, "type": "distance", "value": "200 m"}]}
+    assert missing_parts(message, query) == []
+
+
+def test_df3_a_band_along_the_line_that_lost_the_city_is_noted():
+    message = "pubs and ice cream parlours along the Mosel in Koblenz"
+    query = {"area": {"type": "along", "value": "Mosel", "radius": "50 m"},
+             "entities": [{"id": 0, "name": "pub", "type": "nwr"}, {"id": 1, "name": "ice cream parlour", "type": "nwr"}],
+             "relations": []}
+    assert any("names the place 'Koblenz'" in n for n in missing_parts(message, query))
+    assert missing_parts("cafes along the Rhine", {"area": {"type": "along", "value": "Rhine", "radius": "200 m"},
+                                                   "entities": [{"id": 0, "name": "cafe", "type": "nwr"}],
+                                                   "relations": []}) == []
+
+
+def test_df3_next_to_a_river_keeps_its_table_distance():
+    message = "a kiosk next to the river in Bonn"
+    query = {"area": {"type": "area", "value": "Bonn"},
+             "entities": [{"id": 0, "name": "kiosk", "type": "nwr"}, {"id": 1, "name": "river", "type": "nwr"}],
+             "relations": [{"source": 0, "target": 1, "type": "distance", "value": "50 m", "spatial_term": "next to"}]}
+    assert not any("middle line" in n for n in missing_parts(message, query))

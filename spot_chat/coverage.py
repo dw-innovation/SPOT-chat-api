@@ -177,6 +177,9 @@ def lost_objects(message: str, query: dict, limitations=()) -> list[str]:
             continue
         if key in _NOT_OBJECTS or norm(wrote) in _NOT_OBJECTS or _plain(wrote) in _plain(quoted):
             continue
+        # DF3: "on the bank of the canal", "the shore of the lake": the side of a line, not a bank or a shore to find
+        if _SIDE_OF_RE.search(message) and norm(wrote) in _SIDE_WORDS:
+            continue
         stems = _stems(name) | _stems(wrote)
         if not stems or stems & query_stems or _plain(name) in in_query or _reported(limitations, wrote):
             continue
@@ -192,6 +195,11 @@ def lost_objects(message: str, query: dict, limitations=()) -> list[str]:
     return notes
 
 
+_SIDE_WORDS = frozenset({"bank", "banks", "shore", "shores", "edge", "side"})
+_SIDE_OF_RE = re.compile(r"\b(?:banks?|shores?|edge|side)\s+of\b", re.IGNORECASE)
+# a place named after "in" ("... along the Rhine in Cologne"), for a band along a line that lost it
+_IN_PLACE_RE = re.compile(r"\bin\s+(?!the\b|a\b|an\b|this\b|my\b|general\b)([^\W\d_][\w'-]{2,})", re.IGNORECASE)
+
 # DF3: a line the objects lie along ("bars along the Rhine river", "cafes by the river", "on the bank of the canal").
 _LINE_NAME_RE = re.compile(r"^(?:river|stream|canal|creek|brook|coast|coastline|shore|seafront|waterfront|beach|road|"
                            r"street|avenue|motorway|highway|autobahn|railway|railway line|tram line|promenade|"
@@ -203,14 +211,26 @@ def _beside_line(wrote: str) -> re.Pattern:
                       r"(?:[\w'-]+\s+){0,2}" + re.escape(wrote) + r"\b", re.IGNORECASE)
 
 
+_BY_ANY_LINE_RE = re.compile(r"\b(?:along(?:side)?|by the|on the (?:banks?|shores?|edge) of)\b", re.IGNORECASE)
+
+
 def line_contains(message: str, query: dict) -> list[str]:
     """A river, road or coast that "contains" the objects: such a line contains nothing; the user meant a distance."""
     names = {e["id"]: str(e["name"]) for e in query["entities"]}
     notes = []
+    area = query.get("area") or {}
+    if area.get("type") == "along" and _BY_ANY_LINE_RE.search(message):
+        value = _plain(area.get("value", ""))
+        places = [p for p in _IN_PLACE_RE.findall(message) if _plain(p) not in value]
+        if places:
+            notes.append(f"the user also names the place '{places[0]}': the area is that place, and the line "
+                         f"'{area.get('value')}' is an entity of its own (its name as a name property) with a distance "
+                         "relation from each object to it (the user's distance, else 200 m).")
     for relation in query["relations"]:
-        if relation.get("type") == "distance" and str(relation.get("spatial_term", "")).lower() == "along" \
-                and _LINE_NAME_RE.match(names.get(relation["target"], "").strip()) \
-                and not distances_in(message):
+        if relation.get("type") == "distance" and _LINE_NAME_RE.match(names.get(relation["target"], "").strip()) \
+                and (str(relation.get("spatial_term", "")).lower() == "along" or _BY_ANY_LINE_RE.search(message)) \
+                and (_metres(relation.get("value")) or 0) <= 50 and not distances_in(message) \
+                and not re.search(r"\b(?:next to|beside|besides)\b", message, re.IGNORECASE):
             notes.append(f"entity {relation['source']} is 'along' entity {relation['target']} "
                          f"({names[relation['target']]}) at {relation.get('value')}: a river or road is measured from "
                          "its middle line, so that distance often finds nothing. Without a distance from the user, use "
