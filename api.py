@@ -451,7 +451,7 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     incoming = query
     before = to_export(query)
     conversation = [m.model_dump() for m in request.history]
-    reply, tool_calls, refusal, limitations = "", [], None, []
+    reply, tool_calls, refusal, limitations, shown = "", [], None, [], None
 
     for event in run_turn(client, settings, conversation, request.message, query, model=request.model,
                           search_result=request.search_result):
@@ -463,7 +463,7 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
                 arguments=result.arguments, warnings=result.warnings, notes=result.notes,
             ))
         elif isinstance(event, ReplyEvent):
-            reply, refusal, limitations = event.text, event.refusal, event.limitations
+            reply, refusal, limitations, shown = event.text, event.refusal, event.limitations, event.focus
             if refusal and refusal.category == "self_harm":
                 refusal = for_country(refusal, request.country)
                 reply = refusal.reply
@@ -521,7 +521,7 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
         ) if refusal else None,
         limitations=limitations,
         tag_candidates=[] if refusal else tag_candidates(query),
-        focus=None if refusal or to_export(query) != before else focus_place(request.message),
+        focus=None if refusal or to_export(query) != before else (focus_place(request.message) or shown),
     )
 
 

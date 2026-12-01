@@ -16,7 +16,8 @@ from functools import lru_cache
 
 from .results import result_hint
 from .descriptors import ORDER_RE, data_note, as_data, get_descriptors, tag_candidates
-from .focus import focus_hint
+from .coverage import lost_objects
+from .focus import focus_hint, focus_place, place_hint
 from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import area_names, is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
@@ -680,9 +681,34 @@ def candidate_hint(query: dict) -> str:
             "exact name):\n" + "\n".join(lines))
 
 
+# RL4-topic (session 4 of the reliability plan): a message that is only another object ("toilets" after cafes by a
+# river) was added to the current query as a second entity, with the river kept.
+_LOST_WORD_RE = re.compile(r"the user wrote '([^']+)'")
+_TOPIC_FILLER = re.compile(r"^(?:ok(?:ay)?|now|then|so|right|hmm|und jetzt|jetzt|et|maintenant)\b[\s,:]*|[?!.…]+$",
+                           re.IGNORECASE)
+
+
+def topic_hint(message: str, query: dict) -> str:
+    """A note when the message names only objects the current query lacks, with nothing that ties them to it."""
+    if not query.get("entities") or focus_place(message):
+        return ""
+    text = " ".join(_TOPIC_FILLER.sub("", message.strip()).split())
+    if not text or len(text.split()) > 3 or re.search(r"\d", text):
+        return ""
+    words = [m.group(1) for note in lost_objects(text, query) for m in [_LOST_WORD_RE.match(note)] if m]
+    rest = text.lower()
+    for word in words:
+        rest = rest.replace(word.lower(), " ")
+    if not words or re.sub(r"[\s,]+|\b(?:or|oder|ou)\b", "", rest):
+        return ""
+    return (f"\n\nThe message names only other objects ({', '.join(repr(w) for w in words)}) and nothing that ties "
+            "them to the current search: read it as a new search for them (new_query), in the same area unless the "
+            "message names another; do not add them to the current query.")
+
+
 def user_turn(message: str, query: dict, search_result=None) -> str:
     """The latest user message, prefixed with the current query state and followed by the
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message)}{terms_hint(message)}{focus_hint(message)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")
+            f"{descriptor_hint(message)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message)}{terms_hint(message)}{focus_hint(message)}{place_hint(message, is_empty(query))}{topic_hint(message, query)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")

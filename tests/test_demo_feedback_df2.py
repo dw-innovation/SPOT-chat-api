@@ -79,10 +79,15 @@ def test_df2_a_new_request_answered_without_a_tool_goes_back_once():
     assert reply.query["area"] == {"type": "area", "value": "Cologne"}
 
 
-def test_df2_a_real_follow_up_and_a_question_are_not_pushed():
-    for message in ("only the ones with outdoor seating", "why did it find nothing?"):
-        llm = FakeLLM([_text("ok")])
-        list(run_turn(llm, SETTINGS, [], message, _COLOGNE, search_result=SearchResult(status="empty")))
-        assert len(llm.calls) == 1, message
+def test_df2_a_real_follow_up_and_a_question_are_not_pushed_as_new_searches():
+    # RL4-result-note: a follow-up answered without a tool after a result goes back once, as an edit (not with
+    # the new-search check); a question about the results does not.
+    llm = FakeLLM([_text("ok"), _text("ok")])
+    list(run_turn(llm, SETTINGS, [], "only the ones with outdoor seating", _COLOGNE,
+                  search_result=SearchResult(status="empty")))
+    assert len(llm.calls) == 2 and "make that change with the edit tools" in llm.calls[1]["messages"][-1]["content"]
+    llm = FakeLLM([_text("ok")])
+    list(run_turn(llm, SETTINGS, [], "why did it find nothing?", _COLOGNE, search_result=SearchResult(status="empty")))
+    assert len(llm.calls) == 1
 
 

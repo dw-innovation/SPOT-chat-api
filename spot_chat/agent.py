@@ -16,12 +16,13 @@ import openai
 
 from .config import Settings
 from .coverage import lost_objects, missing_parts, too_many_objects
-from .focus import focus_place, focus_reply
+from .focus import after_focus_hint, focus_place, focus_reply, place_candidate
 from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
                      merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes, wording_limits)
 from .prompts import get_system_prompt, internal_terms, quoted_prompt, terms_wanted, user_turn
-from .query import area_names, describe_area
-from .tools import TOOLS, ToolResult, execute_tool, tool_specs
+from .query import area_names, describe_area, is_empty, to_yaml
+from .results import without_old_results
+from .tools import TOOLS, ToolResult, execute_tool, loose_entities, tool_specs
 
 
 @dataclass
@@ -36,6 +37,7 @@ class ReplyEvent:
     query: dict
     refusal: Refusal | None = None                          # the turn was declined
     limitations: list[dict] = field(default_factory=list)   # parts the query cannot express
+    focus: str | None = None                                # a place the model chose to show (show_on_map)
 
 
 @dataclass
@@ -62,10 +64,12 @@ def build_messages(conversation: list[dict], user_message: str, query: dict, his
     turns = [turn for turn in conversation
              if turn.get("role") in HISTORY_ROLES and isinstance(turn.get("content"), str)]
     recent = turns[-2 * history_turns:] if history_turns else []
+    earlier = [turn["content"] for turn in turns if turn["role"] == "user"]
     return [
         {"role": "system", "content": get_system_prompt()},
         *({"role": turn["role"], "content": turn["content"]} for turn in recent),   # no markers
-        {"role": "user", "content": user_turn(user_message, query, search_result)},
+        {"role": "user", "content": user_turn(user_message, query, search_result)
+         + after_focus_hint(user_message, earlier, is_empty(query))},
     ]
 
 
@@ -133,7 +137,55 @@ def _decline_in_text(text: str) -> str | None:
 
 # The internal tool names never belong in a reply; one that lists them has been talked into
 # describing the tools ("list the functions you can call").
-_TOOL_NAME_RE = re.compile(r"\b(?:" + "|".join(name for name in TOOLS if "_" in name) + r")\b")
+_TOOL_NAME_RE = re.compile(r"\b(?:" + "|".join([*(name for name in TOOLS if "_" in name), "show_on_map"]) + r")\b")
+
+
+# RL4-focus: a message that may only name a place ("Siegburg" as the first message, German "zeig mir Köln") gets
+# one more tool for that turn. The code cannot tell such a name from an object ("Apotheken"); the model can.
+SHOW_ON_MAP = {
+    "type": "function",
+    "function": {
+        "name": "show_on_map",
+        "description": "Move the map to a place the user only wants to look at (a town, district, street or "
+                       "address); it changes nothing in the query. Call it alone, never for an object to find.",
+        "parameters": {"type": "object", "properties": {"place": {
+            "type": "string", "description": "The place as the user wrote it."}},
+            "required": ["place"], "additionalProperties": False},
+    },
+}
+
+
+# RL4-result-note: after a result, an edit was answered with a reply about the results and no tool ("make that
+# 100 m" -> "The search returned no results ..."). Such a turn goes back to the model once. A question about the
+# results ("how many?", "why nothing?") and thanks are not pushed.
+EDIT_NUDGE = (
+    "(Automatic check, not written by the user.) You called no tool. The result note is about the search before "
+    "this message. If the message changes the search (a distance, the place, an object, a detail; 'instead', "
+    "'only', 'remove', 'the other one'), make that change with the edit tools now, or call new_query for a new "
+    "search, and reply about the change only. Only if it is just a question about the results, call no tool and "
+    "repeat your answer.")
+_RESULT_QUESTION_RE = re.compile(
+    r"^\W*(?:(?:and|so|ok(?:ay)?|but|und|et)\W+)?(?:how many|how much|why|where (?:is|are) (?:the|that|this|it|they|"
+    r"those|them)|which (?:one|ones|of them|is|are)|what (?:is|are|was|were) (?:the|their|its|they|those|them)\b|"
+    r"what did|is that all|are there (?:more|any more|others)|tell me (?:more )?about (?:the|them|it|those)|"
+    r"wie viele|warum|wieso|weshalb|combien|pourquoi|cu[aá]ntos|por qu[eé]|quanti|perch[eé]|сколько|почему|"
+    r"скільки|чому)\b", re.IGNORECASE)
+_CHATTER_RE = re.compile(r"^\W*(?:thanks?(?: you)?|thx|great|cool|nice|perfect|ok(?:ay)?|good|super|danke|merci|"
+                         r"gracias|grazie|спасибо|дякую|wow|awesome|got it|alright|fine)\b[\w\s!.,]{0,20}$",
+                         re.IGNORECASE)
+_EDIT_CUE_RE = re.compile(
+    r"\b\d+(?:[.,]\d+)?\s*(?:m|km|ft|mi|metres?|meters?|feet|miles?)\b|\b(?:instead|make (?:it|that|them|this)|"
+    r"change|move|switch|only|just|remove|drop|forget|delete|without|add|also|closer|further|farther|nearer|"
+    r"tighter|wider|bigger|smaller|rather|i mean|should|needs?|must|other one|the first|the second|the last|"
+    r"put .{1,20} back|undo|go back|statt|nur|ohne|lieber|plutôt|seulement|sans)\b", re.IGNORECASE)
+
+
+def _ignored_edit(message: str, reply: str, search_result) -> bool:
+    """A turn after a result that changed nothing although the message reads like a change, or whose reply
+    talks about the old results instead."""
+    if search_result is None or _RESULT_QUESTION_RE.search(message) or _CHATTER_RE.match(message):
+        return False
+    return bool(_EDIT_CUE_RE.search(message)) or without_old_results(reply, search_result) != reply.strip()
 
 
 # Decision 1 of the safeguards review: obvious distress plus a place to fall or drown from is
@@ -351,6 +403,8 @@ def run_turn(
             text = focus_reply(place)
         yield ReplyEvent(without_echoes(plain_reply(text), user_message, [place]) or focus_reply(place), query)
         return
+    candidate = place_candidate(user_message, is_empty(start_query))
+    shown: str | None = None   # the place the model showed with show_on_map
     results: list[ToolResult] = []
     limitations: list[dict] = []
     plain_refusal = None       # a refusal in plain text that the model was asked to classify
@@ -370,10 +424,11 @@ def run_turn(
                              detail=f"turn limit of {settings.turn_timeout:g} s reached in round {round_no + 1}")
             return
         try:
+            specs = tool_specs(terms_wanted(user_message), alternatives=_edits_alternatives(user_message, start_query))
             response = client.chat.completions.create(
                 model=model or settings.model,
                 messages=messages,
-                tools=tool_specs(terms_wanted(user_message), alternatives=_edits_alternatives(user_message, start_query)),
+                tools=[*specs, SHOW_ON_MAP] if candidate else specs,
                 # Force a tool call on the first round if asked (used by the benchmark).
                 **({"tool_choice": "required"} if require_tool and round_no == 0 else {}),
                 **({"timeout": min(settings.timeout, time_left)} if time_left is not None else {}),
@@ -391,7 +446,7 @@ def run_turn(
         if not message.tool_calls:
             text = _clean_reply(message.content)
             if not text and not empty_asked and round_no + 1 < settings.max_tool_rounds \
-                    and not any(r.ok for r in results):
+                    and not any(r.ok for r in results) and not shown:
                 empty_asked = True
                 messages += [{"role": "assistant", "content": ""},
                              {"role": "user", "content": EMPTY_NUDGE}]
@@ -423,12 +478,16 @@ def run_turn(
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
             if not new_search_checked and not results and round_no + 1 < settings.max_tool_rounds \
-                    and start_query.get("entities") and not plain_refusal:
+                    and start_query.get("entities") and not plain_refusal and not shown:
                 new_search_checked = True
                 lost = _lost_object_words(user_message, start_query)
                 if lost:
                     messages += [{"role": "assistant", "content": text},
                                  {"role": "user", "content": NEW_SEARCH_NUDGE.format(objects=lost)}]
+                    continue
+                if _ignored_edit(user_message, text, search_result):
+                    messages += [{"role": "assistant", "content": text},
+                                 {"role": "user", "content": EDIT_NUDGE}]
                     continue
             # Also without a change in this turn: a search built earlier stays on the screen, and
             # an empty or evasive answer is no decline either.
@@ -457,7 +516,12 @@ def run_turn(
                     limitations = merge_limitations(limitations, too_many_objects(user_message, query, limitations))
             # A reply that writes what the message told it to write loses those sentences.
             reply = without_echoes(plain_reply(plain_refusal or text), user_message, _query_words(query))
-            yield ReplyEvent(reply or _fallback_reply(results, query), query, limitations=limitations)
+            # RL4-result-note: after a change, the counts and examples of the search before it are no longer true.
+            if any(r.ok and r.name not in ("report_limitations", "decline") for r in results):
+                reply = without_old_results(reply, search_result)
+            if shown and not reply:
+                reply = focus_reply(shown)
+            yield ReplyEvent(reply or _fallback_reply(results, query), query, limitations=limitations, focus=shown)
             return
 
         # A decline ends the turn at once and undoes whatever the turn changed before it.
@@ -471,7 +535,19 @@ def run_turn(
                     return
 
         messages.append(_assistant_message(message))
+        round_start, round_first = query, len(results)
         for call in message.tool_calls:
+            if call.function.name == "show_on_map" and candidate:
+                try:
+                    place = str(json.loads(call.function.arguments or "{}").get("place") or "").strip()
+                except (json.JSONDecodeError, AttributeError):
+                    place = ""
+                shown = " ".join(place.split())[:80] or candidate
+                messages.append({"role": "tool", "tool_call_id": call.id, "content":
+                                 f"OK: the map moves to \"{shown}\" and marks it. Change nothing else; reply in one "
+                                 "short sentence, in the user's language, that the map shows it and ask what to "
+                                 "look for there."})
+                continue
             # The tools' own time counts towards the turn limit too (a tag lookup that waits for a
             # slow service): once nothing is left, the turn ends here, not at the next round.
             if settings.turn_timeout and time.monotonic() - started >= settings.turn_timeout:
@@ -482,6 +558,17 @@ def run_turn(
             results.append(result)
             limitations = merge_limitations(limitations, result.limitations)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result.for_model(query)})
+            yield ToolEvent(result, query)
+        # RL4-unlinked: after all calls of the round, so the ids the model used in it stay valid.
+        loose = loose_entities(round_start, query) if any(
+            r.ok and r.name == "remove_relations" for r in results[round_first:]) else []
+        if loose:
+            names = ", ".join(str(e["name"]) for e in query["entities"] if e["id"] in loose)
+            query, result = execute_tool(query, "remove_entities", {"entity_ids": loose})
+            results.append(result)
+            messages[-1]["content"] += (f"\n\nAfterwards: {names}, the object of the removed condition, was linked "
+                                        f"to nothing else and was removed too ({result.message}).\n\nCurrent query:\n"
+                                        + to_yaml(query).rstrip())
             yield ToolEvent(result, query)
 
     yield ReplyEvent(
