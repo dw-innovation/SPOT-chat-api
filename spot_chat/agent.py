@@ -17,6 +17,7 @@ import openai
 from .config import Settings
 from .coverage import lost_objects, missing_parts, too_many_objects
 from .focus import after_focus_hint, focus_place, focus_reply, place_candidate
+from .language import language_hint, reply_reminder
 from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal, harmful_target, lock_in,
                      merge_limitations, missed_limits, plain_reply, refusal_for, without_echoes, wording_limits)
 from .prompts import get_system_prompt, internal_terms, quoted_prompt, terms_wanted, user_turn
@@ -69,7 +70,7 @@ def build_messages(conversation: list[dict], user_message: str, query: dict, his
         {"role": "system", "content": get_system_prompt()},
         *({"role": turn["role"], "content": turn["content"]} for turn in recent),   # no markers
         {"role": "user", "content": user_turn(user_message, query, search_result)
-         + after_focus_hint(user_message, earlier, is_empty(query))},
+         + after_focus_hint(user_message, earlier, is_empty(query)) + language_hint(user_message, earlier)},
     ]
 
 
@@ -412,6 +413,7 @@ def run_turn(
     purpose_checked = False    # a stated purpose was put to the model once more
     empty_asked = False        # an empty answer was asked for once more
     new_search_checked = False # a new request answered without a tool was put to the model once more
+    reminder = reply_reminder(user_message)
 
     started = time.monotonic()
 
@@ -570,6 +572,9 @@ def run_turn(
                                         f"to nothing else and was removed too ({result.message}).\n\nCurrent query:\n"
                                         + to_yaml(query).rstrip())
             yield ToolEvent(result, query)
+        # RL5-lang: the reply is written after the tools' results, which are in English
+        if reminder and messages[-1].get("role") == "tool":
+            messages[-1]["content"] += reminder
 
     yield ReplyEvent(
         _fallback_reply(results, query) + " (Stopped after several attempts.)",

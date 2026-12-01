@@ -134,7 +134,9 @@ def without_old_results(reply: str, result: SearchResult | None) -> str:
             return True
         if result.status == "empty" and _NOTHING_RE.search(sentence):
             return True
-        return any(name.lower() in sentence.lower() for name in names)
+        # a whole name, not a part of a word: a shop called "Bäckerei" is not in "Bäckereien" (RL5-lang: a German
+        # reply lost its only sentence that way)
+        return any(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", sentence, re.IGNORECASE) for name in names)
 
     kept = [s for s in _SENTENCE_RE.split(reply.strip()) if not stale(s)]
     return " ".join(kept).strip()

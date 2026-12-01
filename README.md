@@ -298,6 +298,10 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    coordinates, an address, "show me / where is / what is at <place>" in several languages (`spot_chat/focus.py`).
    A bare name as the first message ("Siegburg") and German "zeig mir <Name>" are left to the model, which gets a
    `show_on_map` tool on those turns only (RL4-focus).
+   A message the code reads as another language than English (its script, its little words, or nouns that look German)
+   gets a note naming that language for the reply, and the tools' results end with the same reminder; English after
+   earlier messages in another language is named too (RL5-lang, `spot_chat/language.py`; the query keeps SPOT's
+   English words).
    as its construction material ("glass containers" -> container, material glass) brings the
    candidates for the user's whole phrase, since such a word often says what a container, bin or
    bank collects (CAP-c2).
@@ -694,7 +698,10 @@ Licensed under [AGPLv3](./LICENSE).
 
 - A relation may be `intersects` (two things that meet or cross: a street and the river it crosses, the corner of two
   streets, a bridge over a railway; no value). "Between A and B" is two distance relations from the object in the
-  middle; a band "along" a named road or river is the area type `along`. An entity may have `alternatives` (other
+  middle; "between" two named places is the map view and the `area_position` limit (RL5-between). "Along", "by"
+  or "on" a named road or river is the area type `along` (200 m) when it is the only place, a line entity with a
+  200 m distance when the message (or, on a follow-up, the current search) names a place too, and the spatial term
+  `along` (50 m) only between two objects (RL5-along, `prompts.line_reading`). An entity may have `alternatives` (other
   object names that count as the same entity: "a cafe or a bar"); the frontend turns them into one `or` of the tag
   filters. The rules are a note of the user turn that appears only when the message has such wording
   (`prompts.shape_hint`), not part of the tools or the system prompt. "On the same street" and "facing" stay a limit
