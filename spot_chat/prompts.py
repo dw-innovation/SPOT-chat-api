@@ -587,6 +587,30 @@ def line_reading(message: str, query: dict | None = None) -> tuple[str, str] | N
     return ("line and place" if place else "line"), phrase
 
 
+# RL5-ref (session 5 of the reliability plan): a road or line number ("the A 555", "L124", "tram line 16", "bus 66").
+# The query API reads such a number in OSM's `ref` from the name test; the model built "a road named A 555" (the
+# bundle 'road' has no motorways) and "tram stops named 16" (a stop is not called by its line).
+_ROAD_NUMBER_RE = re.compile(r"\b(?:the|der|die|of|near|to|on|along|alongside|by|via|from|autobahn|motorway|highway|"
+                             r"road|bundesstra(?:ß|ss)e|landstra(?:ß|ss)e)\s+[ABLKE]\s?-?\d{1,4}\b(?!\s?(?:m|km|ft|mi|yd)\b)"
+                             r"|(?<![\w-])[ABLKE]-?\d{2,4}\b(?!-)")
+_LINE_NUMBER_RE = re.compile(r"\b(?:bus|tram|train|metro|subway|u-?bahn|s-?bahn|night bus|line|linie|route)"
+                             r"(?:\s+(?:line|route|number|no\.?|nr\.?))?\s*#?\s?[A-Z]?\d{1,4}\b", re.IGNORECASE)
+
+
+def number_rules(message: str) -> list[str]:
+    rules = []
+    if _ROAD_NUMBER_RE.search(message):
+        rules.append("A road number ('A 7', 'B 9', 'L 300') names the road itself: an entity 'motorway' for an A road "
+                     "(an Autobahn), else 'road', with the number as written as its name property (SPOT finds it in "
+                     "the road's number). It is not the area, and not part of another object's name.")
+    if _LINE_NUMBER_RE.search(message):
+        rules.append("A bus, tram or train line by its number ('bus 999', 'tram line 99'): an entity for the line itself "
+                     "('bus route', 'tram line', ...) with the number as its name property. Its stops or stations are "
+                     "an entity of their own with a distance relation of 30 m to the line (source = the stop); a stop "
+                     "is not named after its line, and a line contains nothing.")
+    return rules
+
+
 def shape_hint(message: str, query: dict | None = None) -> str:
     """How lines, shapes and "A or B" are built (CAP-c6, CAP-c7, CAP-c12), only when the message has such wording: a
     note of the user turn and not part of the tools or the system prompt, so any other sentence is unchanged."""
@@ -608,6 +632,8 @@ def shape_hint(message: str, query: dict | None = None) -> str:
                          "distance of B, two distance relations from X, with the distance the user gives, else 250 m; "
                          "say in the reply that this is what 'between' means in SPOT.")
     reading = line_reading(message, query)
+    # a numbered road that is the only place ("along the A 3 within 300 m") stays the area 'along'
+    rules += [rule for rule in number_rules(message) if not (reading and reading[0] == "line" and "road number" in rule)]
     if reading and reading[0] == "line and place":
         rules.append(f"'{reading[1]}' is a river, road, coast or railway that the objects lie along, by or on, and "
                      "the message also names the place to search in (or refers to the current search there): the "

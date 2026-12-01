@@ -122,6 +122,39 @@ def german_looking(message: str) -> list[str]:
     return found
 
 
+# Spatial words of other languages and the term of SPOT's table they mean: "in der Nähe" and "рядом" were read as 50
+# or 100 m instead of "near" (250 m), because the vocabulary note finds English terms only.
+_SPATIAL_WORDS = (
+    (r"in der n[äa]he|nahe (?:bei|an|dem|der)|unweit", "near"), (r"neben|direkt an", "next to"),
+    (r"gegen[üu]ber", "opposite"), (r"près d[eu'’]|à proximité d[eu'’]|pas loin d[eu'’]", "near"),
+    (r"à côté d[eu'’]", "next to"), (r"en face d[eu'’]", "across from"), (r"cerca de|próxim[oa]s? a", "near"),
+    (r"al lado de|junto a", "next to"), (r"vicino a|nei pressi di", "near"), (r"accanto a", "next to"),
+    (r"рядом с|возле|около|недалеко от|поблизости|поруч з|біля|неподалік від", "near"),
+    (r"напротив|навпроти", "opposite"),
+)
+
+
+def spatial_words(message: str) -> list[tuple[str, str]]:
+    """(the words as written, SPOT's term) for the spatial words of other languages in a message."""
+    found = []
+    for pattern, term in _SPATIAL_WORDS:
+        match = re.search(rf"(?<!\w)(?:{pattern})(?:(?<=['’])|(?!\w))", message or "", re.IGNORECASE)
+        if match:
+            found.append((match.group(0), term))
+    return found
+
+
+def _spatial_note(message: str) -> str:
+    from .schema import SPATIAL_TERMS, SPATIAL_TERM_ALIASES
+    items = []
+    for wrote, term in spatial_words(message):
+        distance = SPATIAL_TERMS.get(SPATIAL_TERM_ALIASES.get(term, term))
+        if distance:
+            items.append(f"'{wrote}' is '{term}' ({distance})")
+    return (" In SPOT's table of spatial terms, " + ", ".join(items) + ": use that term and distance, unless the "
+            "user gives a number.") if items else ""
+
+
 def language_hint(message: str, earlier: list[str] = ()) -> str:
     """The note of the user turn that names the reply's language, or "" when none is needed."""
     code, sure = message_language(message)
@@ -135,7 +168,8 @@ def language_hint(message: str, earlier: list[str] = ()) -> str:
     name = NAMES.get(code, code)
     rest = " (the query itself keeps SPOT's English words for objects, and names and places as written)."
     if sure:
-        return f"\n\nReply language: this message is in {name}, so write your reply to the user in {name}{rest}"
+        return (f"\n\nReply language: this message is in {name}, so write your reply to the user in {name}{rest}"
+                + _spatial_note(message))
     words = ", ".join(f"'{w}'" for w in german_looking(message)[:3])
     return (f"\n\nReply language: the words {words} look {name}. If the message is {name}, write your reply to the "
             f"user in {name}{rest}")

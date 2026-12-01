@@ -169,3 +169,38 @@ def test_rl5_along_near_a_place_next_to_a_line_is_no_distance():
     hint = descriptor_hint("kiosks along the Erft near Kerpen")
     assert "near = 250 m" not in hint and "along = 50 m" not in hint
     assert "near = 250 m" in descriptor_hint("kiosks near a school in Kerpen")
+
+
+# --- RL5-ref (the chat's side: the note for a road or line number) -------------------------------------------------
+
+@pytest.mark.parametrize("message, kind", [
+    ("kiosks within 200 m of the A 3 in Kerpen", "A road number"),
+    ("pubs near the L300 in Brühl", "A road number"),
+    ("the stations of tram line 99 in Bonn", "A bus, tram or train line"),
+    ("bus 999 in Siegburg", "A bus, tram or train line"),
+])
+def test_rl5_ref_a_road_or_line_number_gets_the_note(message, kind):
+    hint = shape_hint(message)
+    assert kind in hint
+    assert "30 m to the line" in hint or "'motorway' for an A road" in hint
+
+
+@pytest.mark.parametrize("message", ["A 4-star hotel in Kerpen", "kiosks within 300 m of a school",
+                                     "a 3 m wide path in Brühl", "Hauptstraße 12, Brühl"])
+def test_rl5_ref_no_note_without_a_number_of_a_road_or_line(message):
+    assert "road number" not in shape_hint(message) and "line by its number" not in shape_hint(message)
+
+
+def test_rl5_ref_a_numbered_road_alone_stays_the_along_area():
+    hint = shape_hint("kiosks along the A 3 within 300 m")
+    assert "area type 'along'" in hint and "A road number" not in hint
+
+
+def test_rl5_lang_spatial_words_of_other_languages_are_named_with_the_table_term():
+    from spot_chat.language import spatial_words
+    assert spatial_words("Kinos in der Nähe vom Bahnhof") == [("in der Nähe", "near")]
+    assert spatial_words("des musées près d'une gare") == [("près d'", "near")]
+    assert spatial_words("и рядом с парком") == [("рядом с", "near")]
+    assert spatial_words("cines al lado de un parque") == [("al lado de", "next to")]
+    assert "'in der Nähe' is 'near' (250 m)" in language_hint("Gibt es Kinos in der Nähe vom Bahnhof in Brühl?")
+    assert spatial_words("cinemas near the station") == []
