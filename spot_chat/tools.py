@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import inspect
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Callable
@@ -25,6 +26,7 @@ from .query import (
     fill_cluster_distances,
     find_relation,
     get_entity,
+    is_empty,
     merge_properties,
     describe_area,
     normalize_area,
@@ -262,11 +264,29 @@ def _extend(node):
             _extend(value)
 
 
-def tool_specs(extended: bool = False, alternatives: bool = False) -> list[dict]:
+# RL9-tool-subsets (session 9 of the reliability plan): with no query yet, a round is offered only the tools that
+# start a search or answer without one; the edit tools have nothing to edit. With a query, every tool. Behind
+# SPOT_TOOL_SUBSETS, off by default.
+START_TOOLS = ("new_query", "decline", "report_limitations")
+
+
+def tool_subsets() -> bool:
+    return os.getenv("SPOT_TOOL_SUBSETS", "off").strip().lower() in ("on", "1", "true", "yes")
+
+
+def offered_tools(query: dict) -> tuple[str, ...]:
+    """The names of the tools a round with this query is offered (SPOT_TOOL_SUBSETS)."""
+    if tool_subsets() and is_empty(query):
+        return START_TOOLS
+    return tuple(TOOLS)
+
+
+def tool_specs(extended: bool = False, alternatives: bool = False, names=None) -> list[dict]:
     """The tools' specs; `extended` adds the fields of the finer terms (a part of an area, a compass direction, none
     or so many within, a size, the biggest or nearest n); `alternatives` adds the other kinds of "A or B" to
-    update_entity (a follow-up that changes an entity into "a cafe or a bar")."""
-    specs = [t.spec() for t in TOOLS.values()]
+    update_entity (a follow-up that changes an entity into "a cafe or a bar"); `names` keeps only those tools, in
+    the registry's order (RL9-tool-subsets)."""
+    specs = [t.spec() for t in TOOLS.values() if names is None or t.name in names]
     if extended or alternatives:
         specs = copy.deepcopy(specs)
     if extended:

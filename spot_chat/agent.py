@@ -23,7 +23,7 @@ from .policy import (FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_CATEGORIES, Refusal
 from .prompts import get_system_prompt, internal_terms, quoted_prompt, terms_wanted, user_turn
 from .query import area_names, describe_area, is_empty, to_yaml
 from .results import without_old_results
-from .tools import TOOLS, ToolResult, execute_tool, loose_entities, tool_specs
+from .tools import TOOLS, ToolResult, execute_tool, loose_entities, offered_tools, tool_specs
 
 
 @dataclass
@@ -463,7 +463,8 @@ def run_turn(
                              detail=f"turn limit of {settings.turn_timeout:g} s reached in round {round_no + 1}")
             return
         try:
-            specs = tool_specs(terms_wanted(user_message), alternatives=_edits_alternatives(user_message, start_query))
+            specs = tool_specs(terms_wanted(user_message), alternatives=_edits_alternatives(user_message, start_query),
+                               names=offered_tools(query))
             response = client.chat.completions.create(
                 model=model or settings.model,
                 messages=messages,
