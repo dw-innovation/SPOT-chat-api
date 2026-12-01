@@ -86,7 +86,7 @@ def _number(text) -> float | None:
 
 
 def _lengths_in_query(query: dict) -> list[float]:
-    found = [r.get("value") for r in query["relations"]]
+    found = [r.get(key) for r in query["relations"] for key in ("value", "min_value")]
     found += [e.get("maxDistance") for e in query["entities"]]
     found += [p.get("value") for e in query["entities"] for p in e.get("properties", [])
               if p.get("value") and looks_like_distance(p["value"])]
@@ -339,6 +339,119 @@ def too_many_objects(message: str, query: dict, limitations=()) -> list[dict]:
     return [limitation("too_many", ", ".join(left_out or objects[MAX_ENTITIES:]))]
 
 
+# RL6-coverage: a name in double quotes, a count of objects, a house number and a relation the query lost.
+_DOUBLE_QUOTED_RE = re.compile(r'"([^"]{2,80})"|\u201c([^\u201d]{2,80})\u201d|\u201e([^\u201c\u201d]{2,80})[\u201c\u201d]|'
+                               r'\u00ab\s?([^\u00bb]{2,80}?)\s?\u00bb')
+_COUNT_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+                "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20}
+# "line 66", "tram 7", "the A 3", "top 3", "number 5": a number that names or ranks, not a count of objects
+_NOT_A_COUNT_RE = re.compile(r"(?:\b(?:line|lines|tram|bus|route|number|no|nr|top|platform|gate|exit|level|floor|"
+                             r"house|a|b|l|k)\.?|#)\s*$", re.IGNORECASE)
+_HOUSE_NUMBER_RE = re.compile(r"\bhouse\s*-?\s*number\s+(?:is\s+|of\s+)?(\d+\s?[a-z]?)\b|\bhousenumber\s+(\d+\s?[a-z]?)\b",
+                              re.IGNORECASE)
+
+
+def lost_quotes(message: str, query: dict, limitations=()) -> list[str]:
+    """A name the user wrote in double quotes ("a cafe called \"Blue Door\"") that the query has nowhere: as a
+    name or brand, a street, the place. Quotes in a message are almost always a name."""
+    in_query = _texts_in_query(query)
+    notes = []
+    for match in _DOUBLE_QUOTED_RE.finditer(message):
+        wrote = next(g for g in match.groups() if g).strip()
+        plain = _plain(wrote).strip()
+        # seconds of a coordinate (14°49'48"), a text without letters
+        if not re.search(r"[^\W\d_]{2}", wrote) or re.search(r"\d\s*[°º'′]", wrote):
+            continue
+        if not plain or plain in in_query or _reported(limitations, wrote):
+            continue
+        # a name test with a wildcard keeps a part of it ("starts with \"Zren\"" -> "Zren*")
+        if any(len(part) >= 2 and part in plain for part in in_query.replace("|", " ").split()
+               if len(part) >= max(2, len(plain) // 2)):
+            continue
+        notes.append(f"the user wrote \"{wrote}\" in quotes, which is nowhere in the query. A quoted text is "
+                     "almost always a name: add it where the message puts it (the name or brand of an object, a "
+                     "street, the place), unless it is already there in another form.")
+    return notes
+
+
+def _count_before(message: str, wrote: str) -> int | None:
+    """The number the user put right before an object ("3 benches", "two red benches"), if any."""
+    pattern = re.compile(r"(?<![\w.,])(\d{1,2}|" + "|".join(_COUNT_WORDS) + r")\s+(?:[^\W\d_][\w'-]*\s+){0,2}?"
+                         + re.escape(wrote) + r"\b", re.IGNORECASE)
+    for match in pattern.finditer(message):
+        before = message[:match.start()]
+        if _NOT_A_COUNT_RE.search(before) or re.match(r"\s*(?:" + "|".join(
+                ["m", "km", "ft", "mi", "yd", "meters?", "metres?", "miles?", "feet", "yards?", "minutes?", "min",
+                 "hours?", "%", "percent", "storeys?", "stories", "floors?", "levels?", "lanes?", "stars?"]) + r")\b",
+                message[match.end(1):], re.IGNORECASE):
+            continue
+        between = message[match.end(1):match.end()].lower()
+        if re.search(r"\b(?:nearest|closest|biggest|largest|longest|shortest|smallest|tallest|best|first|last)\b",
+                     between):
+            continue
+        number = match.group(1).lower()
+        value = int(number) if number.isdigit() else _COUNT_WORDS[number]
+        if 2 <= value <= 50:
+            return value
+    return None
+
+
+def lost_clusters(message: str, query: dict, limitations=()) -> list[str]:
+    """"three benches", "2 power cables": a number of the same object is ONE entity of type cluster with that
+    minPoints. Read when no entity of that object carries the number (as minPoints, a count of a relation or a
+    top n)."""
+    descriptors = get_descriptors()
+    if descriptors is None:
+        return []
+    counts = {r.get(key) for r in query["relations"] for key in ("min_count", "max_count")}
+    counts |= {e.get("top", {}).get("n") for e in query["entities"]}
+    notes = []
+    for name, wrote in descriptors.scan(message).objects:
+        if norm(name) in _NOT_OBJECTS or norm(wrote) in _NOT_OBJECTS or _stems(wrote) != _stems(name):
+            continue
+        number = _count_before(message, wrote)
+        if number is None or number in counts or _reported(limitations, wrote):
+            continue
+        stems = _stems(name) | _stems(wrote)
+        same = [e for e in query["entities"] if _stems(str(e["name"]).removeprefix("brand:")) & stems
+                and not (_stems(str(e["name"])) - stems)]
+        if not same or any(e.get("type") == "cluster" and e.get("minPoints") == number for e in same):
+            continue
+        what = (f"{len(same)} separate entities" if len(same) > 1
+                else f"entity {same[0]['id']} ({same[0]['name']}) of type {same[0].get('type', 'nwr')}")
+        notes.append(f"the user asks for {number} '{wrote}' and the query has {what}. A number of the same object "
+                     f"is ONE entity of type cluster with minPoints {number} (keep its relations), unless the "
+                     "number belongs to something else.")
+    return notes
+
+
+def lost_house_numbers(message: str, query: dict, limitations=()) -> list[str]:
+    """"... with house number 12": the number is a property of the object, often lost in a long message."""
+    values = " ".join(str(p.get("value") or "") for e in query["entities"] for p in e.get("properties", []))
+    values += " " + " ".join(area_names(query.get("area")))
+    notes = []
+    for match in _HOUSE_NUMBER_RE.finditer(message):
+        number = (match.group(1) or match.group(2)).replace(" ", "")
+        if re.search(rf"(?<!\d){re.escape(number)}(?!\d)", values.replace(" ", ""), re.IGNORECASE) \
+                or _reported(limitations, number):
+            continue
+        notes.append(f"the user gives the house number {number}, which is not in the query: a property "
+                     f"'house number' = {number} of the object that has it.")
+    return notes
+
+
+def unrelated_entities(message: str, query: dict) -> list[str]:
+    """An object linked to nothing while the others are related: a second relation the message gives ("near a
+    church and a station") was left out. Which relation is not named here: the message says it."""
+    if not query["relations"] or len(query["entities"]) < 2:
+        return []
+    related = {r["source"] for r in query["relations"]} | {r["target"] for r in query["relations"]}
+    return [f"entity {e['id']} ({e['name']}) is related to nothing, while the other objects are. If the message "
+            "relates it to another object, add that relation as the message gives it (its distance, spatial word "
+            "or contains); an object the user wants on its own stays as it is."
+            for e in query["entities"] if e["id"] not in related]
+
+
 def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
     """Everything above, for a query that a turn built from `message`."""
     if not query.get("entities"):
@@ -346,4 +459,6 @@ def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
     return [*lost_lengths(message, query, limitations), *lost_counts(message, query, limitations),
             *lost_objects(message, query, limitations), *invented_parts(message, query),
             *wrong_contains(message, query), *line_contains(message, query), *unrelated_to_cluster(message, query),
-            *corner_distance(message, query)]
+            *corner_distance(message, query), *lost_quotes(message, query, limitations),
+            *lost_clusters(message, query, limitations), *lost_house_numbers(message, query, limitations),
+            *(unrelated_entities(message, query) if not unrelated_to_cluster(message, query) else [])]

@@ -448,6 +448,13 @@ def foreign_names(message: str) -> list[str]:
     return list(dict.fromkeys(name for name in names if name))
 
 
+# RL6-main-road: "a main road" has no descriptor; the scan finds "road" (every road, down to a residential street) and
+# the qualifier was lost. SPOT's 'highway' is the bundle of motorways, trunk and primary roads.
+_MAIN_ROAD_RE = re.compile(r"\b(?:main|major|busy|arterial|big)\s+(?:traffic\s+)?roads?\b|\bbusy\s+streets?\b"
+                           r"|\bhauptverkehrsstra(?:ß|ss)en?\b|\bhauptstra(?:ß|ss)en\b|\b(?:viel|stark)\s+befahrenen?\s+stra(?:ß|ss)en?\b"
+                           r"|\bgrands?\s+axes?\b|\b(?:routes?|rues?)\s+passantes?\b", re.IGNORECASE)
+
+
 def descriptor_hint(message: str, query: dict | None = None) -> str:
     """SPOT vocabulary in the user's message (typos corrected), so the model keeps the user's words."""
     descriptors = get_descriptors()
@@ -464,12 +471,18 @@ def descriptor_hint(message: str, query: dict | None = None) -> str:
         return name if " ".join(wrote.split()) == " ".join(name.lower().split()) else f"{name} (written \"{wrote}\")"
 
     lines = []
+    main_road = _MAIN_ROAD_RE.search(message)
+    if main_road:
+        found.objects = [(n, w) for n, w in found.objects if n.lower() not in ("road", "street")]
     if found.objects:
         lines.append("- objects: " + ", ".join(shown(n, w) for n, w in found.objects))
     if found.properties:
         lines.append("- properties: " + ", ".join(shown(n, w) for n, w in found.properties))
     if found.spatial:
         lines.append("- spatial terms: " + ", ".join(f"{shown(t, w)} = {d}" for t, d, w in found.spatial))
+    if main_road:
+        lines.append(f"- \"{main_road.group(0)}\" is the object 'highway' (SPOT's motorways, trunk and primary roads), "
+                     "not 'road', which is every road down to a residential street")
     names = foreign_names(message)
     if names:
         lines.append("- names in another script (a place, a brand or a name; copy each exactly, "
@@ -681,7 +694,18 @@ _ABSENT_RE = re.compile(rf"\b(?:at least|more than|over|no less than|a minimum o
                         r"|\b(?:no|without (?:a|an|any)|zero)\s+[\w' -]{1,40}?\s+(?:nearby|near it|around|close by|within|"
                         r"near|close to|next to)\b"
                         r"|\bnot (?:near|close to|next to|within)\b|\bfar (?:away )?from\b"
-                        rf"|\bbetween\s+\d[\d.,]*\s*{_UNITS}?\s+and\s+\d[\d.,]*\s*{_UNITS}\s+(?:away|from|of|to)\b", re.IGNORECASE)
+                        rf"|\bbetween\s+\d[\d.,]*\s*{_UNITS}?\s+and\s+\d[\d.,]*\s*{_UNITS}\s+(?:away|from|of|to)\b"
+                        # RL6-terms: a range on its own ("same but between 100 and 250 m"), "100 to 300 m away" and
+                        # the same in German and French; a height or length range stays the property's
+                        rf"|\bbetween\s+\d[\d.,]*\s*{_UNITS}?\s+and\s+\d[\d.,]*\s*{_UNITS}\b(?!\s+(?:high|tall|long|"
+                        r"wide|deep|in\b))"
+                        rf"|\b\d[\d.,]*\s*{_UNITS}?\s*(?:to|-|\u2013)\s*\d[\d.,]*\s*{_UNITS}\s+(?:away|from)\b"
+                        r"|\b(?:mindestens|mehr als|über|weiter als)\s+\d[\d.,]*\s*(?:m|km|meter|metern|kilometer|kilometern)"
+                        r"\s+(?:von|vom|entfernt|weg)\b"
+                        r"|\bzwischen\s+\d[\d.,]*\s*(?:m|km|meter|metern)?\s+und\s+\d[\d.,]*\s*(?:m|km|meter|metern|kilometer)\b"
+                        r"|\b(?:au moins|plus de)\s+\d[\d.,]*\s*(?:m|km|m[eè]tres?|kilom[eè]tres?)\s+(?:de|du|des|d['’])"
+                        r"|\bentre\s+\d[\d.,]*\s*(?:m|km|m[eè]tres?)?\s+et\s+\d[\d.,]*\s*(?:m|km|m[eè]tres?)\b",
+                        re.IGNORECASE)
 
 
 def _terms_rules(message: str) -> list[str]:
