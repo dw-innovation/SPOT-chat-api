@@ -94,6 +94,10 @@ def message_language(message: str) -> tuple[str | None, bool]:
         if len(top) > 1:
             if "en" in top:
                 return "en", False
+            if best == 1:
+                # R2 review: one little word that several languages share ("de" in "Farmacias de guardia") does not
+                # tell which: no note rather than a reply in Portuguese
+                return None, False
             first = next((w for w in words if any(w in _SETS[code] for code in top)), None)
             top = [code for code in top if first in _SETS[code]][:1] or top[:1]
         return top[0], True

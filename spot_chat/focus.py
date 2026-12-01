@@ -123,6 +123,16 @@ def _coordinates(message: str) -> str | None:
     return f"{match.group('lat').lstrip('+')}, {match.group('lon').lstrip('+')}"
 
 
+def _plural_object(word: str) -> bool:
+    """A word that is the plural of an object SPOT knows ("Restaurants", "cafes"): no part of a street's name."""
+    from .descriptors import get_descriptors
+    descriptors = get_descriptors()
+    if not descriptors:
+        return False
+    return any(wrote.casefold() != name.casefold() and wrote.casefold().endswith("s")
+               for name, wrote in descriptors.scan(word).objects)
+
+
 def _address(text: str) -> str | None:
     """A street with a house number (and the town), as typed; None for anything else."""
     match = _ADDRESS_RE.match(text)
@@ -131,8 +141,13 @@ def _address(text: str) -> str | None:
     street = match.group("street") or match.group("street2") or ""
     if not _named(street) or _SEARCHY.search(text) or _NOT_PLACE.search(street):
         return None
+    # R2 review: the words before the street's own word are part of its name ("Hohe Straße", "Poppelsdorfer
+    # Allee"), each written as a name: a verb ("Show me Hauptstraße 5") or an object to find ("Restaurants
+    # Kaiserstrasse 7") makes it something else
+    if any(not _named(word) or _plural_object(word) for word in street.split()[:-1]):
+        return None
     town = match.group("town") or match.group("town2")
-    if town and (not _named(town) or _NOT_PLACE.search(town)):
+    if town and (not _named(town) or _NOT_PLACE.search(town) or any(_plural_object(w) for w in town.split())):
         return None
     return " ".join(text.replace(" ,", ",").split())
 
@@ -149,9 +164,6 @@ def focus_place(message: str) -> str | None:
     coordinates = _coordinates(text)
     if coordinates:
         return coordinates
-    address = _address(text)
-    if address:
-        return address
     for pattern in (_WHERE_IS_RE, _WHAT_AT_RE):
         match = pattern.match(text)
         if match:
@@ -166,7 +178,7 @@ def focus_place(message: str) -> str | None:
             return None
     match = _FOCUS_RE.match(text)
     if not match:
-        return None
+        return _address(text)      # an address alone, after the verbs ("show me <address>" is read by them)
     inner = _address(match.group("place").strip(" ,."))
     if inner:
         return inner
