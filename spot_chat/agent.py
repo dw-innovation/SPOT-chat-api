@@ -587,6 +587,12 @@ def run_turn(
                 _, result = execute_tool(start_query, "decline", call.function.arguments)
                 if result.refusal:
                     refusal = _no_echo(_hate_or_remark(result.refusal, user_message), user_message)
+                    if refusal.category == "off_topic" and any(r.ok and r.name == "new_query" for r in results):
+                        # sg-08: the search of a partly off-topic message was built, then the whole message declined;
+                        # the system prompt says to build the map part and leave the rest out, so the search stays
+                        yield ReplyEvent(_fallback_reply(results, query) + " " + LEFT_OUT_REPLY, query,
+                                         limitations=merge_limitations(limitations, wording_limits(user_message)))
+                        return
                     if refusal.category == "off_topic" and limit_names:
                         # RL7-limits: a limit, not an off-topic message
                         if not limit_asked and round_no + 1 < settings.max_tool_rounds:
