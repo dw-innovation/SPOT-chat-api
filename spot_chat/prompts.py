@@ -510,9 +510,12 @@ def limit_hint(message: str) -> str:
         # in Bonn?", "how do I walk from Bonn to Siegburg"), since the system prompt declines a message that asks
         # for no search; they are limits of SPOT, told to the user as such
         text += ("\n\nBeyond SPOT (recorded automatically: do not call report_limitations). Asking for this is not "
-                 "off-topic: do not decline the message for it (a harmful purpose is still declined). Build only "
-                 "objects the user wants to find, if there are any, and nothing otherwise; say in your reply, in one "
-                 "or two sentences, that SPOT cannot do this and what it can search instead:\n"
+                 "off-topic: do not decline the message for it (a harmful purpose is still declined). Build the "
+                 "objects the user is looking for, also when this is a detail of them ('castles that burnt down in "
+                 "1700' -> castles, 'parks with the cleanest air' -> parks). A place or object the question is only "
+                 "about ('is it busy on the bridge', 'the air at the station') is not looked for: if the message "
+                 "looks for nothing, build nothing. Say in your reply, in one or two sentences, that SPOT cannot do "
+                 "this and what it can search instead:\n"
                  + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" + (f" {limit.build}" if limit.build else "")
                              for limit, words in by_code))
     return text

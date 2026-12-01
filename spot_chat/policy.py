@@ -567,7 +567,9 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
         "SPOT has no live data: events, current road works, queues or delays are not part "
         "of the search.",
         pattern=_scan(r"\b(?:concerts?|events?|festivals?|markets?|matches|games?|shows?|parades?)"
-                      r" (?:tonight|today|this (?:week|weekend|evening)|right now|happening now)\b"
+                      # RL7-limits: also "concerts happening tonight", "a festival on this weekend"
+                      r" (?:(?:happening|going on|taking place|playing|on|that are on) )?"
+                      r"(?:tonight|today|this (?:week|weekend|evening)|right now|happening now)\b"
                       r"|\b(?:happening|going on) (?:right )?now\b|\blive (?:events?|traffic|scores?)\b"
                       r"|\bcurrently (?:running|happening)\b|\b(?:road ?works|roadworks) (?:today|now)\b"
                       r"|\bcurrent (?:road ?works|roadworks|delays|queues)\b"),

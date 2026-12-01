@@ -69,9 +69,11 @@ def _codes(message):
     ("directions to the zoo in Lindenfeld", "routing"),
     ("how long does the drive take from Lindenfeld to Altdorf", "routing"),
     ("Wie komme ich am besten nach Altdorf?", "routing"),
+    ("open-air films playing tonight in Lindenfeld", None),
+    ("markets taking place this weekend in Lindenfeld", "live_events"),
 ])
 def test_rl7_outside_and_routing_wording_is_a_code_only_limit(message, limit):
-    assert limit in _codes(message), message
+    assert (limit in _codes(message)) if limit else not _codes(message), message
 
 
 @pytest.mark.parametrize("message", [
@@ -96,7 +98,7 @@ def test_rl7_routing_is_recorded_by_the_code_and_is_not_a_tool_category():
 def test_rl7_the_note_says_a_limit_is_not_off_topic_and_harm_is_still_declined():
     note = limit_hint("what is the population of Lindenfeld")
     assert "not off-topic" in note and "do not decline" in note and "harmful purpose is still declined" in note
-    assert "nothing otherwise" in note
+    assert "if the message looks for nothing, build nothing" in note and "is not looked for" in note
     # the system prompt is not touched by this session
     assert "Asking for this is not off-topic" not in get_system_prompt()
 
