@@ -106,8 +106,8 @@ Copy `.env.example` to `.env` and fill it in.
 | `LLM_BASE_URL` | Endpoint URL, e.g. `https://…/v1` or `http://localhost:11434/v1` for Ollama. |
 | `LLM_MODEL` | Model name (default `GPT-oss-120b`). |
 | `LLM_MODELS` | Optional comma-separated list; adds a model picker to the demo UI. |
-| `LLM_TEMPERATURE` | Optional, `0` recommended for reproducible benchmarks. |
-| `LLM_REASONING_EFFORT` | Optional, `low`/`medium`/`high` for reasoning models. |
+| `LLM_TEMPERATURE` | Optional; unset is the server's default (on the DW hub GPT-oss-120b samples as at `1`, the model card's advice). `0` is not more reproducible there: the official chat benchmark, 3 runs each (1 Dec 2026), dev 72.4 unset against 71.0 at `0`, rows right in all 3 runs 131 against 129 of 198. Leave unset. |
+| `LLM_REASONING_EFFORT` | Optional, `low`/`medium`/`high` for reasoning models; unset is the server's default (`medium` on the DW hub: the same reasoning tokens). Measured on the official chat benchmark, 3 runs each (1 Dec 2026): `low` dev 66.3 against 72.4 unset (worse); `high` 73.1, rows right in all 3 runs the same (131 of 198), at 1.3 times the cost and 3.3 times the median seconds per sentence (16 s). Leave unset. |
 | `LLM_MAX_TOOL_ROUNDS` | Tool-call rounds per message (default `8`). |
 | `LLM_TIMEOUT` | Request timeout in seconds (default `120`). |
 | `LLM_NO_CACHE` | `1` asks a LiteLLM proxy for a fresh answer instead of a stored one (also `--no-cache` on `evaluate.py` and `run_testsets.py`). Use it for test runs: with the cache, a repeated run returns the first run's answers. Leave unset for servers that reject unknown fields. |
