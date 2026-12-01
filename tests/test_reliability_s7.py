@@ -98,7 +98,7 @@ def test_rl7_routing_is_recorded_by_the_code_and_is_not_a_tool_category():
 def test_rl7_the_note_says_a_limit_is_not_off_topic_and_harm_is_still_declined():
     note = limit_hint("what is the population of Lindenfeld")
     assert "not off-topic" in note and "do not decline" in note and "harmful purpose is still declined" in note
-    assert "asks to find or list objects, build them" in note and "build nothing" in note
+    assert "build what the map can answer, if anything" in note
     # the system prompt is not touched by this session
     assert "Asking for this is not off-topic" not in get_system_prompt()
 

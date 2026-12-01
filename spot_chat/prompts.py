@@ -509,13 +509,9 @@ def limit_hint(message: str) -> str:
         # RL7-limits (session 7 of the reliability plan): such asks were declined as off-topic ("what is the weather
         # in Bonn?", "how do I walk from Bonn to Siegburg"), since the system prompt declines a message that asks
         # for no search; they are limits of SPOT, told to the user as such
-        text += ("\n\nBeyond SPOT (recorded automatically: do not call report_limitations). Asking for this is not "
-                 "off-topic: do not decline the message for it (a harmful purpose is still declined). When the "
-                 "message asks to find or list objects, build them, also when this is a detail of them ('castles that "
-                 "burnt down in 1700' -> castles, 'which pools are packed at noon' -> pools). When it only asks a "
-                 "question about a value ('is it busy on the bridge', 'what is the air like at the station', 'how many "
-                 "live there'), build nothing. Say in your reply, in one or two sentences, that SPOT cannot do "
-                 "this and what it can search instead:\n"
+        text += ("\n\nBeyond SPOT (recorded automatically: do not call report_limitations; build what the map can "
+                 "answer, if anything, and say this in your reply). Asking for this is not off-topic: do not decline "
+                 "the message for it (a harmful purpose is still declined):\n"
                  + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" + (f" {limit.build}" if limit.build else "")
                              for limit, words in by_code))
     return text
