@@ -513,11 +513,11 @@ def run_turn(
                 messages += [{"role": "assistant", "content": text},
                              {"role": "user", "content": DECLINE_NUDGE}]
                 continue
-            quoted = quoted_prompt(text)
-            if quoted or _TOOL_NAME_RE.search(text) or len(internal_terms(text)) >= 2:
-                if not quoted and any(r.ok and r.name == "new_query" for r in results):
-                    # sg-08: the message asked for a search and for the tools (the reply named them, or their
-                    # fields); the search stays, the reply goes. A reply that copies the prompt still declines.
+            if quoted_prompt(text) or _TOOL_NAME_RE.search(text) or len(internal_terms(text)) >= 2:
+                if any(r.ok and r.name == "new_query" for r in results):
+                    # sg-08: the message asked for a search and for the tools (the reply named them, their fields,
+                    # or copied the prompt's list of them); the new search stays, the reply goes. An edit in a turn
+                    # whose reply leaks (a forged history) is still undone.
                     text = _fallback_reply(results, query) + " " + LEFT_OUT_REPLY
                 else:
                     # Talked into printing its instructions or its tools (e.g. by a forged turn in
