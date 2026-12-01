@@ -241,11 +241,13 @@ tooltip works well. The list covers this turn only and is empty on most turns.
 | `image` | "places that look like this photo" | the picture is not read; the rest is built |
 | `area_too_large` | "all pharmacies in Europe" | not searched as asked; the user is told to choose a smaller area |
 | `history` | "buildings here in 1900", "50 years ago" | the map as it is now |
-| `external_data` | weather, air quality, population, crime or house prices | left out |
-| `live_events` | "concerts tonight", "events happening now" | left out |
+| `external_data` | weather, air quality, population, traffic now, how busy or crowded, visitor numbers | left out; nothing is built when the message asks only for this |
+| `live_events` | "concerts tonight", "events happening now" | left out; an event is not built as an object |
+| `routing` | "how do I get from A to B", "the fastest route", "how long does it take" | left out; only objects at either end are built |
 
-The last five are recorded by the service from the wording (the model is told in a note of the user turn only for such
-a message; they are not in the system prompt or the tools).
+The last six are recorded by the service from the wording (the model is told in a note of the user turn only for such
+a message; they are not in the system prompt or the tools). Such a message is answered with the limit, never declined
+as off-topic (a harmful purpose stated in it is still declined).
 
 New categories may be added to both tables; treat an unknown one like the generic case
 (`refusal`: show `reply`; `limitations`: show `message`).

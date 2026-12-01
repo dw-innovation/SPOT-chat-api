@@ -432,6 +432,7 @@ class Limit:
     instead: str = ""          # what the model builds instead; empty = not listed in the prompt
     pattern: re.Pattern | None = None    # light scan of the user message, English only
     code_only: bool = False    # recorded by the code from the wording, not by a tool call of the model
+    build: str = ""            # code-only limits: what to build, in the note of a turn with such wording (RL7)
 
 
 def _scan(pattern: str) -> re.Pattern:
@@ -544,7 +545,21 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
         pattern=_scan(r"\b(?:weather|temperature|rain(?:fall)?|forecast|air quality|pollution levels?|"
                       r"traffic (?:jams?|levels?|conditions?)|population (?:density|of|figures?)|"
                       r"inhabitants|crime (?:rate|statistics|figures)|house prices|rent(?:al)? prices|"
-                      r"unemployment|noise levels?)\b"),
+                      r"unemployment|noise levels?)\b"
+                      # RL7-outside: how many live or come there, how busy or crowded, the traffic now (the
+                      # catalogue's group 7: declined as off-topic, or answered without the limit)
+                      r"|\bhow many (?:people|residents|inhabitants|tourists|visitors|passengers|cars|vehicles)\b"
+                      r"(?!\s+(?:can|could|fit|seats?)\b)"
+                      r"|\b(?:people|visitors|passengers|tourists|cars|vehicles) (?:per|a|each|every) (?:day|week|month|year|hour)\b"
+                      r"|\bpopulation\b|\bvisitor (?:numbers|figures|counts?)\b|\bfootfall\b"
+                      r"|\b(?:how|very|too|most|less|least) (?:busy|crowded|full|packed)\b|\bcrowded\b|\bbusiest\b"
+                      r"|\b(?:roads?|streets?|motorways?|highways?|autobahn)\s+(?:are|is|be|get|getting)\s+"
+                      r"(?:busy|congested|jammed|crowded|full)\b|\bcongest(?:ed|ion)\b"
+                      r"|\b(?:are|is) (?:the )?(?:roads?|streets?|motorways?|highways?|autobahn) (?:busy|congested|jammed|full)\b"
+                      r"|\bhow (?:bad|heavy|busy) is (?:the )?traffic\b|\bis there (?:a lot of |much |any )?traffic\b"
+                      r"|\btraffic (?:situation|news|reports?|right now|now|today|tonight|this (?:morning|afternoon|evening))\b"
+                      r"|\bwetter\b|\beinwohner(?:zahl)?\b|\bverkehrslage\b|\bstaus?\b(?= (?:auf|in|bei|um)\b)"
+                      r"|\bm[ée]t[ée]o\b|\bnombre d['’]habitants\b|\bпогод[аеуы]\b|\bнаселени[еяю]\b"),
         code_only=True),
     Limit(
         "live_events",
@@ -556,7 +571,28 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
                       r"|\b(?:happening|going on) (?:right )?now\b|\blive (?:events?|traffic|scores?)\b"
                       r"|\bcurrently (?:running|happening)\b|\b(?:road ?works|roadworks) (?:today|now)\b"
                       r"|\bcurrent (?:road ?works|roadworks|delays|queues)\b"),
-        code_only=True),
+        code_only=True,
+        build="An event is no object on the map: build nothing for it; a venue only if the user asks for the venue "
+              "itself."),
+    # RL7-routing: directions and travel times were declined as off-topic (the catalogue's group 7). The places at
+    # either end may still be objects to find ("from the station to a pharmacy").
+    Limit(
+        "routing",
+        "the way from one place to another: \"how do I get from the station to the old town\", \"the fastest route\"",
+        "SPOT finds places on the map; it does not plan routes, give directions or tell how long a trip takes. "
+        "A route planner can do that; SPOT can show the places at either end.",
+        pattern=_scan(r"\bhow (?:do|can|should|would|could) (?:i|we|you|one) (?:best )?(?:get|go|walk|drive|cycle|bike|"
+                      r"ride|travel|commute)\b(?=[^.?!]{0,60}\b(?:from|to|there)\b)"
+                      r"|\b(?:best|fastest|quickest|shortest|easiest|safest) (?:way|route|path|connection) "
+                      r"(?:to (?:get|go|walk|drive|cycle|travel)|to|from|between|there)\b"
+                      r"|\b(?:directions|route me|navigate me|navigation) (?:to|from|between)\b|\broute from\b"
+                      r"|\bhow long (?:does|will|would|do) (?:it|i|we|the (?:trip|walk|drive|ride|journey)) "
+                      r"(?:take|need)\b"
+                      r"|\bhow far is it (?:from|to)\b|\bwie komme ich\b|\bwegbeschreibung\b|\broute (?:von|nach)\b"
+                      r"|\bcomment (?:aller|me rendre)\b|\bitin[ée]raire\b"),
+        code_only=True,
+        build="A town or an address to start or end at is no object to find; objects at either end (a station, a "
+              "pharmacy) may be built in the place named."),
     Limit(
         "too_many",
         "",
