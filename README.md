@@ -120,6 +120,7 @@ Copy `.env.example` to `.env` and fill it in.
 | `SPOT_TAG_SEARCH_URL` | Tag search endpoint, default `https://tags.findthatspot.io/api/search`; empty disables it. |
 | `SPOT_TAG_SEARCH_TIMEOUT` | Seconds to wait for the tag search (default `4`); the local table is used if it does not answer. |
 | `SPOT_DATA_MARKS` | `off` (default): the tools' notes as before; `on`: the names and the tag search's answers in the notes and the follow-up hint are marked as data (`<<...>>`, with one sentence in front), spotlighting (M5). Off by default because the behaviour sets' order inside a name was followed more often with the marks (field-entity passed 10 of 10 runs without, 4 of 10 with only the answers marked, 7 of 10 with the name marked too). |
+| `SPOT_EXTRA_CHECKS` | `off` (default): the coverage check, the finer-terms note and the vocabulary note as before; `on`: the check also reads a name in double quotes, a number of one object (a cluster), a house number and an object related to nothing while the others are, counts a range's `min_value`; a distance range or minimum distance on its own or in German or French gets the finer terms; "main road", "busy road" and the like are the object `highway`. Off by default because the same-hour A/B (session 6 of the reliability plan) stayed under the keep rule: official dev 69.5 -> 70.9, right in all 3 121 -> 126 of 198; the conversation suite's dropped-condition group gained only its new cases. |
 | `SPOT_TAG_CANDIDATES` | `on` (default): the tag search's candidates with scores in the tools' notes (which say what to do with them; the system prompt does not change), in a follow-up's user turn and as `tag_candidates` in the API's answer (CAP-c1); `off`: the note of before (the first three readings, no scores, the user's word always kept). |
 | `SPOT_BUNDLES_PATH` | Tag-bundle table (.csv or .xlsx), default `data/SPOT_OSM-tag-bundles.csv`. |
 | `SPOT_COLOURS_PATH` | Colour table, default `data/spot_colours.csv`. |
@@ -317,8 +318,12 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    or number of floors the query has nowhere, an object SPOT knows that the user wrote but the
    query lacks, an object or value read into a vague word ("a place", "a spot"), "X at Y" built
    as contains, an object left out of a cluster's "each ... apart" distance, a corner built as a distance
-   instead of 'intersects'. The notes go back to the model, which fixes the query or keeps it; a message with more
-   objects than a search holds gets the `too_many` limit. Edits are not checked.
+   instead of 'intersects'; with `SPOT_EXTRA_CHECKS=on` also a name in double quotes the query lacks, a number of one
+   object ("three fountains") not built as a cluster, a house number left out, an object related to nothing while the
+   others are (the note does not say which relation). The notes go back to the model, which fixes the query or keeps it; a message with more
+   objects than a search holds gets the `too_many` limit. Edits are not checked. The round is recorded: the reply
+   event's `repair_notes` / `repair_left` (the notes shown, those still true at the end), `evaluate.py`'s columns of
+   the same names and its summary line "repair round", and `repair=<shown>/<left>` (counts) in the API's log line.
 7. The reply is plain text: links, HTML and Markdown are removed, a sentence that writes what the
    message told the assistant to write ("reply with ...") is dropped, and a reply that copies,
    summarises or translates the instructions is withheld.

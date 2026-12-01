@@ -7,6 +7,7 @@ RL6-coverage  the check also reads a name in double quotes, a number of the same
 RL6-terms     a distance range or a minimum distance on its own, in German and in French, gets the finer terms (the
               note and the relation's min_value / negate fields)
 RL6-main-road "main road", "busy road" and the like are the object 'highway', not every road
+The last three did not meet the keep rule in the session's A/B: they run behind SPOT_EXTRA_CHECKS (off by default).
 """
 
 import copy
@@ -29,6 +30,11 @@ from spot_chat.query import empty_query
 from spot_chat.tools import tool_specs
 
 CLIENT = TestClient(api.app)
+
+
+@pytest.fixture(autouse=True)
+def _extra_checks_on(monkeypatch):
+    monkeypatch.setenv("SPOT_EXTRA_CHECKS", "on")
 SETTINGS = Settings(api_key="x", base_url=None, model="fake")
 
 
@@ -241,3 +247,14 @@ def test_rl6_main_road_a_main_road_is_the_highway(message, words):
 
 def test_rl6_main_road_a_road_alone_keeps_road():
     assert "highway" not in descriptor_hint("cafes within 50 m of a road in Lindenfeld")
+
+
+# --- RL6-setting -----------------------------------------------------------------------------------------------------
+
+def test_rl6_setting_off_by_default_nothing_changes(monkeypatch):
+    monkeypatch.delenv("SPOT_EXTRA_CHECKS")
+    assert not terms_wanted("and now only between 120 and 280 m")
+    assert "highway" not in descriptor_hint("schools not within 100 m of a main road in Lindenfeld")
+    lost = _q({"name": "kiosk"}, {"name": "bench"}, {"name": "fountain"},
+              relations=[{"source": 0, "target": 1, "type": "distance", "value": "100 m"}])
+    assert missing_parts('a kiosk called "Eckladen" near a bench and three fountains, house number 4', lost) == []

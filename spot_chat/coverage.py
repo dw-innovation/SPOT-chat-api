@@ -13,6 +13,7 @@ wrong costs one more model call, a part that is lost costs the user the search.
 
 from __future__ import annotations
 
+import os
 import re
 import unicodedata
 
@@ -20,6 +21,14 @@ from .descriptors import get_descriptors, norm
 from .policy import limitation
 from .query import area_names
 from .schema import MAX_ENTITIES, distances_in, in_metres, looks_like_distance, normalize_number
+
+def extra_checks() -> bool:
+    """RL6 (session 6 of the reliability plan): the checks and notes that did not meet the keep rule in their A/B
+    stay behind SPOT_EXTRA_CHECKS, off by default: a name in quotes, a number of one object, a house number and an
+    object related to nothing (coverage), a range's lower bound in min_value, a distance range or minimum distance on
+    its own or in German and French (the finer terms), a main road as 'highway' (the vocabulary note)."""
+    return os.getenv("SPOT_EXTRA_CHECKS", "off").strip().lower() in ("on", "1", "true", "yes")
+
 
 # Descriptors that are also everyday words for something other than a searchable object
 # ("in this area", "on the map", "show me a place"), or for the search location itself.
@@ -86,7 +95,8 @@ def _number(text) -> float | None:
 
 
 def _lengths_in_query(query: dict) -> list[float]:
-    found = [r.get(key) for r in query["relations"] for key in ("value", "min_value")]
+    keys = ("value", "min_value") if extra_checks() else ("value",)
+    found = [r.get(key) for r in query["relations"] for key in keys]
     found += [e.get("maxDistance") for e in query["entities"]]
     found += [p.get("value") for e in query["entities"] for p in e.get("properties", [])
               if p.get("value") and looks_like_distance(p["value"])]
@@ -459,6 +469,11 @@ def missing_parts(message: str, query: dict, limitations=()) -> list[str]:
     return [*lost_lengths(message, query, limitations), *lost_counts(message, query, limitations),
             *lost_objects(message, query, limitations), *invented_parts(message, query),
             *wrong_contains(message, query), *line_contains(message, query), *unrelated_to_cluster(message, query),
-            *corner_distance(message, query), *lost_quotes(message, query, limitations),
-            *lost_clusters(message, query, limitations), *lost_house_numbers(message, query, limitations),
+            *corner_distance(message, query), *(extra_parts(message, query, limitations) if extra_checks() else [])]
+
+
+def extra_parts(message: str, query: dict, limitations=()) -> list[str]:
+    """The RL6 checks (SPOT_EXTRA_CHECKS)."""
+    return [*lost_quotes(message, query, limitations), *lost_clusters(message, query, limitations),
+            *lost_house_numbers(message, query, limitations),
             *(unrelated_entities(message, query) if not unrelated_to_cluster(message, query) else [])]
