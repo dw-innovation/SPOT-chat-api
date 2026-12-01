@@ -291,7 +291,13 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    addresses). `spot_chat/results.py` turns it into one note at the end of that turn's user message, so
    the chat answers "how many", "where" and "why nothing" from it; examples that read like an order are
    left out, the model is told not to invent results and not to change the query unprompted, and it is
-   never logged. Without it the turn is exactly as before.
+   never logged. Without it the turn is exactly as before. The note says its numbers belong to the search
+   before the message; a change after it that the model answered without a tool goes back to the model once,
+   and the reply to a change loses the sentences with the old counts and examples (RL4-result-note).
+   A message that only asks to look at a place returns it as `focus` (the map moves; nothing is built):
+   coordinates, an address, "show me / where is / what is at <place>" in several languages (`spot_chat/focus.py`).
+   A bare name as the first message ("Siegburg") and German "zeig mir <Name>" are left to the model, which gets a
+   `show_on_map` tool on those turns only (RL4-focus).
    as its construction material ("glass containers" -> container, material glass) brings the
    candidates for the user's whole phrase, since such a word often says what a container, bin or
    bank collects (CAP-c2).

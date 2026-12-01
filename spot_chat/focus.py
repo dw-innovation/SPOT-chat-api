@@ -253,10 +253,20 @@ def place_hint(message: str, query_empty: bool) -> str:
             "query as usual.")
 
 
+# a place of the message's own ("... close to a tram stop in Düsseldorf" after a shown point is a new search there)
+_OWN_PLACE_RE = re.compile(r"\b(?:[Ii]n|[Nn]ear|bei|à|en|von|of|from|в|у)\s+(?:the\s+|der\s+|dem\s+)?"
+                           r"[A-ZÀ-ÞА-ЯЁІЇЄΑ-Ω]")
+# a radius or "around there": what only makes sense around the place shown
+_AROUND_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:m|km|ft|mi|metres?|meters?|feet|miles?)\b|\bnearby\b|"
+                        r"\b(?:around|near|close to) (?:here|there|it|that)\b|\bin der nähe\b|\bim umkreis\b|"
+                        r"\bà proximité\b|\bautour\b|\bрядом\b|\bпоблизу\b", re.IGNORECASE)
+
+
 def after_focus_hint(message: str, earlier_user_messages: list[str], query_empty: bool) -> str:
     """RL4-focus: the turn after a place was shown ("wo liegt 50.73, 7.09?" then "Bäckereien im Umkreis von 200 m"):
     a radius without a place of its own is around the place shown, which the model asked about instead."""
-    if not query_empty or not earlier_user_messages or focus_place(message):
+    if not query_empty or not earlier_user_messages or focus_place(message) or _OWN_PLACE_RE.search(message) \
+            or not _AROUND_RE.search(message):
         return ""
     place = focus_place(earlier_user_messages[-1])
     if not place:

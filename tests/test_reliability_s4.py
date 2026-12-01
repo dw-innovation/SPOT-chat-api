@@ -247,3 +247,11 @@ def test_rl4_focus_a_radius_after_a_shown_place_is_around_it():
     assert 'type circle, value "49.512, 8.104"' in note
     assert "circle, value" not in build_messages(history, "Bäckereien im Umkreis von 200 m", _query("cafe"), 5)[-1]["content"]
     assert "circle, value" not in build_messages([], "Bäckereien im Umkreis von 200 m", empty_query(), 5)[-1]["content"]
+
+
+def test_rl4_focus_a_new_search_with_its_own_place_after_a_shown_place_gets_no_circle_note():
+    from spot_chat.agent import build_messages
+    history = [{"role": "user", "content": "where is 49.512, 8.104?"}, {"role": "assistant", "content": "Here."}]
+    for message in ("hotels close to a tram stop in Lindenfeld", "museums near Valmont", "cafes"):
+        assert "circle, value" not in build_messages(history, message, empty_query(), 5)[-1]["content"], message
+    assert "circle, value" in build_messages(history, "any cafes nearby?", empty_query(), 5)[-1]["content"]

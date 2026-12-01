@@ -97,7 +97,7 @@ Response:
   "refusal": null,       // set when the message was declined, see "Declined messages"
   "limitations": [],     // parts of the request the query cannot express, see "Limits"
   "tag_candidates": [],  // names that are not exact SPOT descriptors, see "Tag candidates"
-  "focus": null          // a place the message only asks to look at ("show me Paris"): move the map there; the query is not changed
+  "focus": null          // a place the message only asks to look at ("show me Paris", "Gartenweg 12, Lindenfeld", "wo liegt 49.5, 8.1"): move the map there; the query is not changed
 }
 ```
 

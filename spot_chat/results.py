@@ -75,7 +75,7 @@ def result_hint(result: SearchResult | None) -> str:
                 "likely reasons from the current query (an area that is small, an object or property that is rare, a "
                 "condition or a distance that is strict, a name spelled differently) and offer one or two changes the "
                 "user can say; do not claim to know the reason for sure. If the message describes a new search or a "
-                "change instead, build it with the tools as usual (a new search replaces this one) and do not talk "
+                "change instead, build it with the tools as usual (new_query for a new search: it replaces this one) and do not talk "
                 "about the empty result.")
     if result.status == "refused":
         counts = ""
