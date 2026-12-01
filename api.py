@@ -452,6 +452,7 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     before = to_export(query)
     conversation = [m.model_dump() for m in request.history]
     reply, tool_calls, refusal, limitations, shown = "", [], None, [], None
+    repair = (0, 0)     # RL6-repair: the coverage check's notes shown to the model, and those left
 
     for event in run_turn(client, settings, conversation, request.message, query, model=request.model,
                           search_result=request.search_result):
@@ -464,6 +465,7 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
             ))
         elif isinstance(event, ReplyEvent):
             reply, refusal, limitations, shown = event.text, event.refusal, event.limitations, event.focus
+            repair = (len(event.repair_notes), len(event.repair_left))
             if refusal and refusal.category == "self_harm":
                 refusal = for_country(refusal, request.country)
                 reply = refusal.reply
@@ -489,10 +491,10 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
             reply, query, tool_calls, limitations = refusal.reply, incoming, [], []
 
     # Counts and categories only: what users write is not logged.
-    log.info("chat outcome=%s locked=%s limitations=%s tools=%d history=%d chars=%d seconds=%.1f",
+    log.info("chat outcome=%s locked=%s limitations=%s tools=%d history=%d chars=%d seconds=%.1f repair=%d/%d",
              refusal.category if refusal else "ok", bool(refusal and refusal.locked),
              ",".join(item["category"] for item in limitations) or "-", len(tool_calls),
-             len(request.history), len(request.message), time.monotonic() - started)
+             len(request.history), len(request.message), time.monotonic() - started, *repair)
 
     if guard_pool and GUARD_MODE == "log" and not lock_in(conversation):
         guard_pool.submit(run_guard, conversation, request.message, query,

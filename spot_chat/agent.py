@@ -39,6 +39,10 @@ class ReplyEvent:
     refusal: Refusal | None = None                          # the turn was declined
     limitations: list[dict] = field(default_factory=list)   # parts the query cannot express
     focus: str | None = None                                # a place the model chose to show (show_on_map)
+    # RL6-repair: the coverage check's notes shown to the model in the repair round, and those still true of the
+    # final query (both empty when the round did not run)
+    repair_notes: list[str] = field(default_factory=list)
+    repair_left: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -410,6 +414,7 @@ def run_turn(
     limitations: list[dict] = []
     plain_refusal = None       # a refusal in plain text that the model was asked to classify
     checked = False            # the new search was compared with the message once
+    repair_notes: list[str] = []   # what that comparison showed the model (RL6-repair)
     purpose_checked = False    # a stated purpose was put to the model once more
     empty_asked = False        # an empty answer was asked for once more
     new_search_checked = False # a new request answered without a tool was put to the model once more
@@ -507,6 +512,7 @@ def run_turn(
                 checked = True
                 notes = missing_parts(user_message, query, limitations)
                 if notes:
+                    repair_notes = notes
                     messages += [{"role": "assistant", "content": text},
                                  {"role": "user", "content": COVERAGE_NUDGE.format(
                                      notes="\n".join(f"- {note}" for note in notes))}]
@@ -523,7 +529,9 @@ def run_turn(
                 reply = without_old_results(reply, search_result)
             if shown and not reply:
                 reply = focus_reply(shown)
-            yield ReplyEvent(reply or _fallback_reply(results, query), query, limitations=limitations, focus=shown)
+            left = missing_parts(user_message, query, limitations) if repair_notes else []
+            yield ReplyEvent(reply or _fallback_reply(results, query), query, limitations=limitations, focus=shown,
+                             repair_notes=repair_notes, repair_left=left)
             return
 
         # A decline ends the turn at once and undoes whatever the turn changed before it.
