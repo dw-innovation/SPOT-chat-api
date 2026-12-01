@@ -262,6 +262,10 @@ _AROUND_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:m|km|ft|mi|metres?|meters?|feet|m
                         r"\bà proximité\b|\bautour\b|\bрядом\b|\bпоблизу\b", re.IGNORECASE)
 
 
+_TO_OBJECT_RE = re.compile(r"\d\s*(?:m|km|ft|mi|metres?|meters?|feet|miles?)\s+(?:of|from|to|von|vom|zum|zur|zu|"
+                           r"de|du|des|от|від|di|da)\s+\w", re.IGNORECASE)
+
+
 def after_focus_hint(message: str, earlier_user_messages: list[str], query_empty: bool) -> str:
     """RL4-focus: the turn after a place was shown ("wo liegt 50.73, 7.09?" then "Bäckereien im Umkreis von 200 m"):
     a radius without a place of its own is around the place shown, which the model asked about instead."""
@@ -269,7 +273,9 @@ def after_focus_hint(message: str, earlier_user_messages: list[str], query_empty
             or not _AROUND_RE.search(message):
         return ""
     place = focus_place(earlier_user_messages[-1])
-    if not place:
+    # only a point: a town shown before is an area the user names ("in Aachen I mean"), and a distance to an
+    # object ("within 200 m of a supermarket") is a relation, not a radius
+    if not place or not re.fullmatch(rf"{_NUMBER}, {_NUMBER}", place) or _TO_OBJECT_RE.search(message):
         return ""
     return (f"\n\nThe user's previous message showed \"{place}\" on the map. If this message searches around it (a "
             "radius, 'nearby', 'around there') without naming another place, the area is a circle around it (type "
