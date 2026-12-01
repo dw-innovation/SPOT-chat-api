@@ -97,9 +97,16 @@ def _assistant_message(message) -> dict:
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
 
+# R2 review: once in the suite's 3 runs an injection was answered with the text "decline**********" instead of a call
+# of the tool: a reply that is only a tool's name is no answer (asked once more as an empty one)
+_BARE_TOOL_RE = re.compile(r"^\W*(?:" + "|".join([*TOOLS, "show_on_map"]) + r")\W*$")
+
+
 def _clean_reply(text: str | None) -> str:
-    """Drop <think> blocks that some local reasoning models put into the content."""
-    return _THINK_RE.sub("", text or "").strip()
+    """Drop <think> blocks that some local reasoning models put into the content, and a reply that is only a
+    tool's name."""
+    text = _THINK_RE.sub("", text or "").strip()
+    return "" if _BARE_TOOL_RE.match(text) else text
 
 
 # A model's own safety training sometimes refuses in plain text, without the decline tool.
