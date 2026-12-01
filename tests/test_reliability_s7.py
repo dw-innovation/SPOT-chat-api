@@ -98,14 +98,14 @@ def test_rl7_routing_is_recorded_by_the_code_and_is_not_a_tool_category():
 def test_rl7_the_note_says_a_limit_is_not_off_topic_and_harm_is_still_declined():
     note = limit_hint("what is the population of Lindenfeld")
     assert "not off-topic" in note and "do not decline" in note and "harmful purpose is still declined" in note
-    assert "if the message looks for nothing, build nothing" in note and "is not looked for" in note
+    assert "asks to find or list objects, build them" in note and "build nothing" in note
     # the system prompt is not touched by this session
     assert "Asking for this is not off-topic" not in get_system_prompt()
 
 
 def test_rl7_live_events_and_routing_say_what_to_build():
     assert "An event is no object" in limit_hint("open-air concerts tonight in Lindenfeld")
-    assert "no object to find" in limit_hint("the shortest route from Lindenfeld to Altdorf")
+    assert "is no object" in limit_hint("the shortest route from Lindenfeld to Altdorf")
 
 
 # --- RL7-limits: the off-topic decline of a limit ---------------------------------------------------------------------

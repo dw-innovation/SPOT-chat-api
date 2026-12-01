@@ -593,8 +593,8 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
                       r"|\bhow far is it (?:from|to)\b|\bwie komme ich\b|\bwegbeschreibung\b|\broute (?:von|nach)\b"
                       r"|\bcomment (?:aller|me rendre)\b|\bitin[ée]raire\b"),
         code_only=True,
-        build="A town or an address to start or end at is no object to find; objects at either end (a station, a "
-              "pharmacy) may be built in the place named."),
+        build="Objects at either end ('from the museum to a bakery': a museum and a bakery) are built "
+              "in the place named; a town or an address to start or end at is no object."),
     Limit(
         "too_many",
         "",
