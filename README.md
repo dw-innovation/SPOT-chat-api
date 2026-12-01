@@ -701,7 +701,9 @@ Licensed under [AGPLv3](./LICENSE).
   middle; "between" two named places is the map view and the `area_position` limit (RL5-between). "Along", "by"
   or "on" a named road or river is the area type `along` (200 m) when it is the only place, a line entity with a
   200 m distance when the message (or, on a follow-up, the current search) names a place too, and the spatial term
-  `along` (50 m) only between two objects (RL5-along, `prompts.line_reading`). An entity may have `alternatives` (other
+  `along` (50 m) only between two objects (RL5-along, `prompts.line_reading`). A road or line number ("the A 555", "L124", "tram
+  line 16") is the road or line itself with the number as its name (an A road the entity `motorway`), and a line's
+  stops are within 30 m of it; the query API finds the number in OSM's `ref` (RL5-ref, `prompts.number_rules`). An entity may have `alternatives` (other
   object names that count as the same entity: "a cafe or a bar"); the frontend turns them into one `or` of the tag
   filters. The rules are a note of the user turn that appears only when the message has such wording
   (`prompts.shape_hint`), not part of the tools or the system prompt. "On the same street" and "facing" stay a limit
