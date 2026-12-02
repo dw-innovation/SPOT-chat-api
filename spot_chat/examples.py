@@ -5,7 +5,12 @@ every message. With SPOT_EXAMPLES=retrieved those are cut from the system prompt
 instead shows the 3 to 5 examples of `example_bank.yaml` (invented turns with the tool calls that are right for
 them) whose message is most like the user's, by plain word overlap (BM25 over words, a few marks for numbers,
 distances, quotes, scripts and the language, and whether a query exists). SPOT_EXAMPLES=both keeps the fixed examples
-and adds the retrieved ones; fixed (the default, also for an unknown value) is the chat as before, byte for byte.
+and adds the retrieved ones; fixed is the chat as before, byte for byte.
+
+both is the default (also for an empty or unknown value) since session 10's same-hour A/B: official dev 69.5 -> 71.6,
+rows right in all 3 runs 121 -> 130 of 198, cost per run +7 %, median seconds per sentence 4.6 -> 5.2; the
+conversation suite's gate held. retrieved alone rose more on the mean (dev 72.1, 128 rows) but failed the suite's gate
+(a river by its name without the word "river", a routing ask built as a search).
 """
 
 from __future__ import annotations
@@ -25,12 +30,13 @@ from .query import is_empty
 
 BANK_FILE = Path(__file__).with_name("example_bank.yaml")
 MODES = ("fixed", "retrieved", "both")
+DEFAULT_MODE = "both"
 MIN_SHOWN, MAX_SHOWN = 3, 5
 
 
 def examples_mode() -> str:
-    mode = os.getenv("SPOT_EXAMPLES", "fixed").strip().lower()
-    return mode if mode in MODES else "fixed"
+    mode = os.getenv("SPOT_EXAMPLES", "").strip().lower()
+    return mode if mode in MODES else DEFAULT_MODE
 
 
 @dataclass(frozen=True)

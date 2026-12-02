@@ -389,7 +389,7 @@ then add_relations([{{source: 2, target: 1, type: distance, value: 50 m, spatial
 
 
 # RL10-examples: with SPOT_EXAMPLES=retrieved the fixed examples at the end are cut, and each user turn gets the
-# examples most like its message instead (`examples.examples_hint`); fixed (the default) and both keep them.
+# examples most like its message instead (`examples.examples_hint`); both (the default) and fixed keep them.
 EXAMPLES_HEADING = "\n# Examples of new_query arguments"
 
 

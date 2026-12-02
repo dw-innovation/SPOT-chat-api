@@ -1,8 +1,8 @@
 """RL10-examples (session 10 of the reliability plan): retrieved worked examples behind SPOT_EXAMPLES.
 
-fixed (the default, also for an unknown value) keeps the system prompt and every user turn byte for byte as before;
-retrieved cuts the fixed examples from the system prompt and adds the 3 to 5 most similar examples of the bank to the
-note of the user turn; both keeps the fixed ones and adds the retrieved. The bank's calls are checked with the real
+fixed keeps the system prompt and every user turn byte for byte as before; retrieved cuts the fixed examples from the
+system prompt and adds the 3 to 5 most similar examples of the bank to the note of the user turn; both (the default
+since session 10's A/B, also for an empty or unknown value) keeps the fixed ones and adds the retrieved. The bank's calls are checked with the real
 tools, and its words are kept apart from the gold (the copy test; the benchmark checks the e2e cases and the suite).
 """
 
@@ -22,7 +22,7 @@ from spot_chat.query import empty_query, is_empty
 from spot_chat.tools import execute_tool
 
 GOLD = Path(__file__).resolve().parents[1] / "data" / "goldstandard_testing_dataset.xlsx"
-# the system prompt at 62813c5 (session 9), with SPOT_EXAMPLES unset
+# the system prompt at 62813c5 (session 9)
 BEFORE_BYTES, BEFORE_SHA = 34028, "8d64247a7dd831fef77e583a72a218d91791492c001ad59620c862994913c23b"
 CAFE = {"area": {"type": "area", "value": "Bonn"}, "entities": [{"id": 0, "name": "cafe", "type": "nwr"}],
         "relations": []}
@@ -44,8 +44,8 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-@pytest.mark.parametrize("value", [None, "fixed", "FIXED ", "nonsense"])
-def test_fixed_by_default_the_model_input_is_as_before(mode, value):
+@pytest.mark.parametrize("value", ["fixed", "FIXED "])
+def test_fixed_keeps_the_model_input_as_before(mode, value):
     mode(value)
     prompt = prompts.get_system_prompt()
     assert (len(prompt.encode()), _sha(prompt)) == (BEFORE_BYTES, BEFORE_SHA)
@@ -66,8 +66,9 @@ def test_retrieved_cuts_the_fixed_examples_and_adds_similar_ones(mode):
     assert "never from an example" in note
 
 
-def test_both_keeps_the_fixed_examples_and_adds_the_retrieved(mode):
-    mode("both")
+@pytest.mark.parametrize("value", ["both", None, "", "nonsense"])
+def test_both_is_the_default_and_keeps_the_fixed_examples_and_adds_the_retrieved(mode, value):
+    mode(value)
     prompt = prompts.get_system_prompt()
     assert (len(prompt.encode()), _sha(prompt)) == (BEFORE_BYTES, BEFORE_SHA)
     assert "Worked examples" in prompts.user_turn("make it 300 m", CAFE)
@@ -97,8 +98,8 @@ def test_with_no_word_in_common_the_defaults_of_the_right_kind():
     assert [e.id for e in retrieve("zzz qqq", CAFE)] == list(DEFAULTS_QUERY)
 
 
-def test_off_mode_gives_no_note(mode):
-    mode(None)
+def test_fixed_gives_no_note(mode):
+    mode("fixed")
     assert examples_hint("make it 300 m", CAFE) == ""
 
 

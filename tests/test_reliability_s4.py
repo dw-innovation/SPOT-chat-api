@@ -10,6 +10,7 @@ RL4-unlinked    removing a relation tells the model which object it leaves linke
 
 import copy
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -240,8 +241,20 @@ def test_rl4_unlinked_removing_a_partner_object_alone_removes_nothing_more():
     assert [e["name"] for e in events[-1].query["entities"]] == ["a", "c", "d"]
 
 
+def _without_examples(build):
+    """build_messages with the retrieved worked examples (RL10-examples) cut off the last note: an example may itself
+    be a circle around coordinates, and these tests are about the focus note only."""
+    def built(*args, **kwargs):
+        messages = build(*args, **kwargs)
+        content = re.sub(r"\n\nWorked examples[^\n]*(?:\n(?:- |  )[^\n]*)*", "", messages[-1]["content"])
+        messages[-1] = {**messages[-1], "content": content}
+        return messages
+    return built
+
+
 def test_rl4_focus_a_radius_after_a_shown_place_is_around_it():
     from spot_chat.agent import build_messages
+    build_messages = _without_examples(build_messages)
     history = [{"role": "user", "content": "wo liegt 49.512, 8.104?"}, {"role": "assistant", "content": "Hier."}]
     note = build_messages(history, "Bäckereien im Umkreis von 200 m", empty_query(), 5)[-1]["content"]
     assert 'type circle, value "49.512, 8.104"' in note
@@ -251,6 +264,7 @@ def test_rl4_focus_a_radius_after_a_shown_place_is_around_it():
 
 def test_rl4_focus_a_new_search_with_its_own_place_after_a_shown_place_gets_no_circle_note():
     from spot_chat.agent import build_messages
+    build_messages = _without_examples(build_messages)
     history = [{"role": "user", "content": "where is 49.512, 8.104?"}, {"role": "assistant", "content": "Here."}]
     for message in ("hotels close to a tram stop in Lindenfeld", "museums near Valmont", "cafes"):
         assert "circle, value" not in build_messages(history, message, empty_query(), 5)[-1]["content"], message
@@ -259,6 +273,7 @@ def test_rl4_focus_a_new_search_with_its_own_place_after_a_shown_place_gets_no_c
 
 def test_rl4_focus_a_distance_to_an_object_after_a_shown_place_is_no_radius():
     from spot_chat.agent import build_messages
+    build_messages = _without_examples(build_messages)
     for shown in ("show me Lindenfeld", "49.512, 8.104"):
         history = [{"role": "user", "content": shown}, {"role": "assistant", "content": "Here."}]
         note = build_messages(history, "bakeries within 150 m of a bus stop", empty_query(), 5)[-1]["content"]
