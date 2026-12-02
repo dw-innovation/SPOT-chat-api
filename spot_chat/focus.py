@@ -188,8 +188,11 @@ def focus_place(message: str) -> str | None:
         return None
     # RL9-show-objects (the R2 review's open point): "show me Bars", "Show me Italian restaurants" ask for objects
     # written with a capital letter, not for a place; the plural of an object SPOT knows makes it a search ("show
-    # me Central Park" names one park and stays a place)
-    if any(_plural_object(word) for word in place.split()):
+    # me Central Park" names one park and stays a place). R3 review: only a plural alone ("Bars") or written in
+    # lower case ("Italian restaurants"); a name whose words are all capitalised stays a place ("Beverly Hills",
+    # "Kew Gardens", "Parks Road")
+    words = place.split()
+    if any(_plural_object(word) and (len(words) == 1 or not _named(word)) for word in words):
         return None
     return place
 
