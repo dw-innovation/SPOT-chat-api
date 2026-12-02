@@ -17,6 +17,7 @@ from functools import lru_cache
 from .results import result_hint
 from .descriptors import ORDER_RE, data_note, as_data, get_descriptors, tag_candidates
 from .coverage import extra_checks, lost_objects
+from .examples import examples_hint, examples_mode
 from .focus import focus_hint, focus_place, place_hint
 from .policy import LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import area_names, is_empty, to_yaml
@@ -387,13 +388,26 @@ then add_relations([{{source: 2, target: 1, type: distance, value: 50 m, spatial
 """
 
 
-@lru_cache(maxsize=1)
-def get_system_prompt() -> str:
-    return PROMPT_TEMPLATE.format(
+# RL10-examples: with SPOT_EXAMPLES=retrieved the fixed examples at the end are cut, and each user turn gets the
+# examples most like its message instead (`examples.examples_hint`); fixed (the default) and both keep them.
+EXAMPLES_HEADING = "\n# Examples of new_query arguments"
+
+
+@lru_cache(maxsize=2)
+def _system_prompt(with_examples: bool) -> str:
+    prompt = PROMPT_TEMPLATE.format(
         properties=_properties(), spatial_terms=_spatial_terms(), units=", ".join(UNITS),
         max_entities=MAX_ENTITIES, max_properties=MAX_PROPERTIES,
         limits=limits_prompt(), refusals=refusal_prompt(),
     )
+    return prompt if with_examples else prompt[:prompt.index(EXAMPLES_HEADING)].rstrip() + "\n"
+
+
+def get_system_prompt() -> str:
+    return _system_prompt(examples_mode() != "retrieved")
+
+
+get_system_prompt.cache_clear = _system_prompt.cache_clear
 
 
 LEAK_CHARS = 100           # a reply sharing this much text with the system prompt quotes it
@@ -833,4 +847,5 @@ def user_turn(message: str, query: dict, search_result=None) -> str:
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message, query)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message, query)}{terms_hint(message)}{focus_hint(message)}{place_hint(message, is_empty(query))}{topic_hint(message, query)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}")
+            f"{descriptor_hint(message, query)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message, query)}{terms_hint(message)}{focus_hint(message)}{place_hint(message, is_empty(query))}{topic_hint(message, query)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}"
+            f"{examples_hint(message, query)}")
