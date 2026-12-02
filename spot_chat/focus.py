@@ -186,6 +186,11 @@ def focus_place(message: str) -> str | None:
     # the capital letter is checked on the text as typed (the pattern ignores case for the verb)
     if not _named(place) or _NOT_PLACE.search(place) or not 2 <= len(place) <= 60 or len(place.split()) > 5:
         return None
+    # RL9-show-objects (the R2 review's open point): "show me Bars", "Show me Italian restaurants" ask for objects
+    # written with a capital letter, not for a place; the plural of an object SPOT knows makes it a search ("show
+    # me Central Park" names one park and stays a place)
+    if any(_plural_object(word) for word in place.split()):
+        return None
     return place
 
 
